@@ -1,34 +1,37 @@
-# Xbox 360 Local Store — автономный docker-compose.
-# При переносе в общий compose-файл (рядом с nextcloud и samba)
-# достаточно скопировать секцию services.xbox-360-local-store и volumes.
+# Xbox 360 Local Store — standalone docker-compose.
+# To embed it into an existing compose stack (next to nextcloud, samba, etc.),
+# just copy the services.xbox-360-local-store section and adjust the volumes.
 services:
   xbox-360-local-store:
+    # Prebuilt image from Docker Hub (recommended once published):
+    # image: <dockerhub-username>/xbox-360-local-store:latest
+    # Or build from source:
     build: .
     container_name: xbox-360-local-store
     restart: unless-stopped
     ports:
       - "8888:8888"
     environment:
-      # Доступ к FTP консоли (Aurora/FSD). По умолчанию xbox/xbox.
-      CONSOLE_HOST: ${CONSOLE_HOST:-192.168.10.50}
+      # Xbox 360 FTP access (Aurora/FSD). Defaults: xbox/xbox.
+      CONSOLE_HOST: ${CONSOLE_HOST:-192.168.1.50}
       CONSOLE_FTP_PORT: ${CONSOLE_FTP_PORT:-21}
       FTP_USER: ${FTP_USER:-xbox}
       FTP_PASSWORD: ${FTP_PASSWORD:-xbox}
-      # Ключ https://thegamesdb.net/ (бесплатный), для обложек
+      # Free key from https://thegamesdb.net/ — used for cover lookup
       THEGAMESDB_API_KEY: ${THEGAMESDB_API_KEY:-}
-      # Пути внутри контейнера
+      # Paths inside the container
       GAMES_PATH: /data/games
       TEMP_PATH: /data/tmp
       CONFIG_DIR: /data/config
     volumes:
-      # Папка с играми на сервере (поменяйте на свой путь в .env)
+      # Game library folder on the host (set your own path in .env)
       - ${GAMES_LIBRARY:-./games}:/data/games
-      # Временные файлы конвертации — нужно место под размер ISO (до 8 ГБ)
+      # Temp files for ISO -> GOD conversion — needs up to 8 GB free
       - ${TEMP_DIR:-./tmp}:/data/tmp
-      # Настройки и логи
+      # Settings and logs
       - ${CONFIG_DIR:-./config}:/data/config
       - ./logs:/app/logs
-      # Сокет Docker — нужен только чтобы после скачивания игры с консоли
-      # попросить Nextcloud проиндексировать новую папку (occ files:scan).
-      # Опционально: без него всё работает, индексация случится позже сама.
+      # Docker socket — only used to ask Nextcloud to re-index a folder
+      # (occ files:scan) after a game is downloaded from the console.
+      # Optional: everything works without it, indexing just happens later.
       - /var/run/docker.sock:/var/run/docker.sock

@@ -1,215 +1,239 @@
 # Xbox 360 Local Store
 
-Веб-приложение для удалённого управления играми на модифицированной консоли
-Xbox 360 (RGH/JTAG) через локальную сеть: сканирует библиотеку игр на сервере,
-показывает карточки с обложками, устанавливает игры на консоль по FTP
-(с конвертацией ISO → GOD) и удаляет их.
+**[Русский](README.ru.md)** | **[中文](README.zh.md)**
 
-## Стек
+A self-hosted web app for managing games on a modded Xbox 360 (RGH/JTAG)
+over your local network. It scans a game library on your server, shows a
+nice store-like UI with covers, installs games to the console over FTP
+(with automatic ISO → GOD conversion) and syncs covers/metadata with the
+Aurora dashboard.
 
-- **Бэкенд:** Python 3.11+, FastAPI, Uvicorn
-- **Фронтенд:** HTML5, Tailwind CSS, Vanilla JS
-- **Конвертация:** [iso2god-rs](https://github.com/iliazeus/iso2god-rs) (статический бинарник в Docker, Wine не нужен)
-- **Консоль:** FTP (Aurora/Freestyle Dash), `ftplib`
-- **Обложки:** локальная папка `covers/` или [TheGamesDB API](https://thegamesdb.net/)
-- **Деплой:** Docker + docker-compose
+Think of it as your own local Xbox store: the server holds the library,
+the console is the client, and everything stays inside your LAN.
 
-## Быстрый старт
+## Features
 
-1. Создайте файл `.env` рядом с `docker-compose.yml`:
+- **Library browser** — grid or list view, search, genre-based "similar games"
+- **Game pages** — cover (front/back/spine preview), background art, logo,
+  screenshots with a lightbox carousel, description, localization badges
+- **One-click install** — ISO is converted to GOD on the server
+  ([iso2god-rs](https://github.com/iliazeus/iso2god-rs), no Wine) and uploaded
+  over FTP with a live progress bar; GOD folders are copied as-is
+- **Console tab** — browse installed games, delete them, copy a game back
+  from the console to the server
+- **Aurora artwork sync** — covers/backgrounds/icons/banners/screenshots are
+  converted to Aurora `.asset` format and uploaded automatically after install
+- **Multi-language UI** — Russian, English, Chinese;
+  [add your own](#interface-translations)
+- **Customizable branding** — app title, background image (built-in or your
+  own), custom logo
+- **First-run wizard** — set up console connection and library path in the UI
+
+## Requirements
+
+- Xbox 360 with **RGH/JTAG** running **Aurora** (or Freestyle Dash) with FTP
+  enabled
+- Any host with **Docker** on the same LAN (Linux server, NAS, Raspberry Pi…)
+- Enough disk space: the library itself + up to ~8 GB of temp space per
+  ISO conversion
+
+Tested configuration: Debian/Ubuntu server with Docker 24+, Xbox 360 (RGH)
+with Aurora, games installed to `Hdd1:\Content\0000000000000000`, library
+folder shared via Nextcloud/SMB so games can also be uploaded through a web
+browser.
+
+## Quick start (Docker)
+
+1. Copy `.env.example` to `.env` and edit it:
 
 ```env
-# Путь к библиотеке игр на сервере (обязательно поменяйте)
+# Path to your game library on the host (required)
 GAMES_LIBRARY=/mnt/storage/games/xbox360
 
-# Консоль Xbox 360 (FTP из Aurora/FSD)
-CONSOLE_HOST=192.168.10.50
+# Xbox 360 console (FTP from Aurora/FSD)
+CONSOLE_HOST=192.168.1.50
 CONSOLE_FTP_PORT=21
 FTP_USER=xbox
 FTP_PASSWORD=xbox
 
-# Необязательно
+# Optional
 THEGAMESDB_API_KEY=
 TEMP_DIR=./tmp
 CONFIG_DIR=./config
 ```
 
-2. Запустите:
+2. Start it:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
-3. Откройте `http://192.168.10.11:8888` (IP сервера, порт 8888).
+3. Open `http://<server-ip>:8888` — the first-run wizard will ask for the
+   console address and library path. API docs (Swagger UI): `/docs`.
 
-Документация API (Swagger UI): `http://192.168.10.11:8888/docs`.
+> Add the console games folder (`/Hdd1/Content/0000000000000000` or
+> `/Hdd1/Games`) to the scan paths in Aurora/FSD so installed games show up.
 
-### Интеграция в существующий docker-compose
+### Using the prebuilt image from Docker Hub
 
-Если на сервере уже есть compose-файл (nextcloud, samba и т.д.), скопируйте
-секцию `services.xbox-360-local-store` из `docker-compose.yml` в него —
-сервис полностью автономен и использует только порт `8888`.
+Once published, you can skip building from source:
 
-## Структура библиотеки игр
+```yaml
+services:
+  xbox-360-local-store:
+    image: <dockerhub-username>/xbox-360-local-store:latest
+    # ...same ports/environment/volumes as docker-compose.yml
+```
 
-Каждая папка в `GAMES_LIBRARY` — одна игра:
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `GAMES_LIBRARY` | `./games` | Host path to the game library (volume) |
+| `CONSOLE_HOST` | `192.168.1.50` | Console IP address |
+| `CONSOLE_FTP_PORT` | `21` | Console FTP port |
+| `FTP_USER` / `FTP_PASSWORD` | `xbox` / `xbox` | FTP credentials (Aurora/FSD) |
+| `THEGAMESDB_API_KEY` | — | Free API key from [thegamesdb.net](https://thegamesdb.net/) for cover lookup |
+| `TEMP_DIR` | `./tmp` | Host path for conversion temp files |
+| `CONFIG_DIR` | `./config` | Host path for settings/logs |
+
+Environment variables take priority over the in-app settings. The FTP
+password is never written to logs and is masked in the API.
+
+## Game library structure
+
+Each folder inside `GAMES_LIBRARY` is one game:
 
 ```
 games/
 ├── Halo 3/
-│   ├── halo3.iso            # ISO — будет сконвертирован в GOD при установке
-│   ├── game.yml             # необязательные метаданные
+│   ├── halo3.iso            # ISO — converted to GOD on install
+│   ├── game.yml             # optional metadata
 │   └── covers/
-│       ├── front.jpg        # обложка
-│       └── screen1.jpg      # скриншоты
+│       ├── front.jpg        # cover
+│       └── screen1.jpg      # screenshots
 └── Forza Horizon/
-    └── 4D5309C9/            # уже в формате GOD — ставится как есть
+    └── 4D5309C9/            # already GOD format — installed as-is
         └── 00007000/
             └── ...
 ```
 
-Если `game.yml` нет, название берётся из имени папки, а обложка ищется
-в TheGamesDB (при наличии API-ключа) и кэшируется в `covers/`.
+If there is no `game.yml`, the title comes from the folder name and the
+cover is fetched from TheGamesDB (when an API key is set) and cached in
+`covers/`.
 
-### Формат game.yml
+### game.yml format
 
 ```yaml
-name: "Halo 3"                  # название игры
-title_id: "4D5307E6"            # TitleID (8 hex) — запасной источник для синхронизации
-                                # с Aurora, если в папке игры нет hex-подпапки
-release_date: "2007-09-25"      # дата выхода
-developer: "Bungie"             # разработчик
-publisher: "Microsoft"          # издатель
-genre: "Шутер от первого лица"  # жанр (по нему собирается блок «Похожие»)
-age_rating: "16+"               # возрастной рейтинг
-description: "Шутер от первого лица..."  # описание
-players: "1-4"                  # количество игроков
-localization:                   # языки игры (необязательно, любые коды)
-  text: ru                      #   язык текста
-  sound: en                     #   язык озвучки
-covers_path: "covers"           # папка с обложкой и скриншотами
-                                # (по умолчанию: covers внутри папки игры)
+name: "Halo 3"                  # game title
+title_id: "4D5307E6"            # TitleID (8 hex chars) — fallback for Aurora
+                                # sync when there is no hex subfolder
+release_date: "2007-09-25"      # release date
+developer: "Bungie"             # developer
+publisher: "Microsoft"          # publisher
+genre: "First-person shooter"   # genre (drives the "Similar games" block)
+age_rating: "16+"               # age rating
+description: "..."              # description
+players: "1-4"                  # player count
+localization:                   # game languages (optional, any codes)
+  text: en                      #   text language
+  sound: en                     #   voice language
+covers_path: "covers"           # folder with cover and screenshots
+                                # (default: covers inside the game folder)
 ```
 
-Имена файлов в папке `covers/`:
-- `front.*` (или `cover.*`, `boxart.*`) — обложка, стандарт **575×800** (JPG)
-- `bg.*` (или `background.*`, `fanart.*`) — фоновый арт страницы игры
-- `logo.*` (или `clearlogo.*`) — логотип игры
-- `back.*`, `spine.*` — необязательные задник и корешок коробки для Aurora
-  (иначе слева на боксарте — размытый фон, корешок — тёмная полоса)
-- остальные изображения — скриншоты (на странице игры открываются каруселью)
+File names inside `covers/`:
+- `front.*` (or `cover.*`, `boxart.*`) — cover, standard size **575×800**
+- `bg.*` (or `background.*`, `fanart.*`) — page background art
+- `logo.*` (or `clearlogo.*`) — game logo
+- `back.*`, `spine.*` — optional box back/spine (used for the Aurora boxart
+  and for the 3D box preview on the game page)
+- any other images — screenshots (lightbox carousel on the game page)
 
-### Синхронизация с Aurora
+## Aurora sync
 
-При установке игры на консоль арты из `covers/` автоматически
-конвертируются в формат Aurora (`.asset`: обложка 900×600, фон 1280×720,
-иконка 64×64, баннер 420×95, скриншоты до 20 шт.) и заливаются в
-`Data/GameData/<TitleID>_<dbid>/`. Если игра ещё не просканирована Aurora,
-сервер ждёт до 10 минут — просто нажмите «пересканировать» в Aurora.
+When a game is installed, artwork from `covers/` is automatically converted
+to Aurora format (`.asset`: cover 900×600, background 1280×720, icon 64×64,
+banner 420×95, up to 20 screenshots) and uploaded to
+`Data/GameData/<TitleID>_<dbid>/`. If the game hasn't been scanned by Aurora
+yet, the server waits up to 10 minutes — just press "rescan" in Aurora.
 
-Метаданные (название, описание, разработчик, дата, жанр) Aurora хранит в
-заблокированной базе `content.db`, поэтому они складываются в штатную папку
-импорта `Aurora/User/Import/<TitleID>/` — чтобы применить их, один раз
-нажмите в Aurora: **Start → Настройки → Assets → Import** (импортируются
-сразу все ожидающие игры). Жанр из `game.yml` переводится в фиксированный
-английский список Aurora (например, «Шутер от первого лица» → Shooter).
+Metadata (title, description, developer, date, genre) lives in Aurora's
+locked `content.db`, so it is placed in the standard import folder
+`Aurora/User/Import/<TitleID>/` — apply it once via
+**Start → Settings → Assets → Import** in Aurora (imports all pending games
+at once). Genres from `game.yml` are mapped to Aurora's fixed English genre
+list.
 
-На странице игры «На консоли» есть кнопка «Отправить арты в Aurora» —
-повторная синхронизация для уже установленных игр (после смены обложек
-или `game.yml`).
+The console game page has a "Send artwork to Aurora" button — re-sync for
+already installed games after changing covers or `game.yml`.
 
-В `game.yml` дополнительно поддерживается поле `publisher: "Activision"`.
+## Settings
 
-## Настройки
+All settings are available on the "Settings" tab and stored in
+`config/config.json`: console connection, library path, interface language,
+branding (title text, background — two built-in images or your own upload,
+custom logo).
 
-Все настройки доступны на вкладке «Настройки» в веб-интерфейсе и хранятся
-в `config/config.json`. Переменные окружения (`FTP_PASSWORD` и др.) имеют
-приоритет над файлом. Пароль FTP никогда не пишется в логи и маскируется
-в API.
+## Interface translations
 
-| Настройка | По умолчанию | Описание |
-|---|---|---|
-| `console_host` | `192.168.10.50` | IP консоли |
-| `console_ftp_port` | `21` | FTP-порт |
-| `ftp_user` / `ftp_password` | `xbox` / `xbox` | Доступ к FTP (Aurora/FSD) |
-| `games_path` | `/data/games` | Папка с играми (в контейнере) |
-| `console_games_path` | `/Hdd1/Games` | Папка с играми на консоли |
-| `temp_path` | `/data/tmp` | Временные файлы конвертации |
-| `thegamesdb_api_key` | — | Ключ TheGamesDB API |
+The UI ships with Russian, English and Chinese. All strings live in
+`frontend/locales/<code>.json` — plain `"key": "string"` dictionaries.
 
-> Папка `console_games_path` должна быть добавлена в пути сканирования
-> Aurora/FSD, чтобы консоль видела установленные игры.
-> Путь указывается в формате FTP: `/Hdd1/Games` или
-> `/Hdd1/Content/0000000000000000` (слэши `/`, не путь из проводника
-> `\Xbox360\System\...`). Если игры уже лежат в `Content/0000000000000000`,
-> приложение покажет их настоящие названия, прочитав заголовки GOD-файлов.
+To add a language:
 
-## Перевод интерфейса
+1. Copy `frontend/locales/en.json` to `frontend/locales/<code>.json`
+   (e.g. `de.json`) and translate the values. Keep the keys and `{name}`-style
+   placeholders untouched.
+2. Add the language code to `AVAILABLE_LANGS` at the top of `frontend/app.js`.
+3. Add an `<option value="<code>">` to the language selects in
+   `frontend/index.html` (settings tab and first-run wizard).
+4. Optionally add a date format to `DATE_LOCALES` in `app.js`.
 
-Интерфейс поддерживает русский, английский и китайский языки (переключается
-в настройках). Все строки лежат в `frontend/locales/<код>.json` — обычные
-JSON-словари вида `"ключ": "строка"`.
+All locale files must have the same set of keys; a missing key falls back
+to Russian. Pull requests with new translations are welcome!
 
-Чтобы добавить свой язык:
-
-1. Скопируйте `frontend/locales/en.json` в `frontend/locales/<код>.json`
-   (например, `de.json`) и переведите значения. Ключи и плейсхолдеры
-   вида `{name}`, `{free}`, `{total}` не меняйте — они подставляются из кода.
-2. Добавьте код языка в `AVAILABLE_LANGS` в начале `frontend/app.js`.
-3. Добавьте `<option value="<код>">` в селекты языка в `frontend/index.html`
-   (вкладка настроек и мастер первого запуска).
-4. При желании — формат даты в `DATE_LOCALES` там же в `app.js`.
-
-Наборы ключей во всех файлах должны совпадать; отсутствующий ключ
-подставится из русской локали.
-
-## API
-
-| Метод | Путь | Описание |
-|---|---|---|
-| `GET` | `/api/games?path=` | Сканировать библиотеку |
-| `POST` | `/api/games/{id}/install` | Установить игру (фоном) |
-| `GET` | `/api/games/{id}/cover` | Обложка игры |
-| `GET` | `/api/console/games` | Игры на консоли |
-| `DELETE` | `/api/console/games/{name}` | Удалить игру с консоли |
-| `GET` | `/api/tasks` | Статусы операций |
-| `GET`/`PUT` | `/api/settings` | Настройки |
-
-Статусы установки: `Ожидание → Конвертация → Загрузка → Готово` (или `Ошибка`).
-
-## Разработка
+## Running without Docker (e.g. on Windows)
 
 ```bash
-# Установка зависимостей
 pip install -r backend/requirements-dev.txt
-
-# Запуск локально (без Docker)
 uvicorn backend.main:app --reload --port 8888
+```
 
-# Тесты (конвертация и FTP)
+Set `GAMES_PATH` to any local folder (a Windows path like
+`E:\Nextcloud_Xbox360` works too). Note: ISO → GOD conversion requires the
+`iso2god` binary, which ships in the Docker image; on a bare host install
+[iso2god-rs](https://github.com/iliazeus/iso2god-rs) yourself.
+
+## Development
+
+```bash
+pip install -r backend/requirements-dev.txt
+uvicorn backend.main:app --reload --port 8888
 pytest backend/
 ```
 
-## Структура проекта
+## Project structure
 
 ```
 ├── backend/
-│   ├── main.py                  # FastAPI приложение
-│   ├── models.py                # Pydantic модели
-│   ├── config.py                # Конфигурация (config.json + env)
+│   ├── main.py                  # FastAPI app
+│   ├── models.py                # Pydantic models
+│   ├── config.py                # Configuration (config.json + env)
 │   ├── services/
-│   │   ├── ftp_service.py       # Работа с FTP (загрузка/удаление/листинг)
-│   │   ├── game_service.py      # Сканирование библиотеки
-│   │   ├── converter_service.py # Конвертация ISO → GOD (iso2god-rs)
-│   │   ├── metadata_service.py  # game.yml и TheGamesDB
-│   │   └── task_service.py      # Фоновые задачи и прогресс
+│   │   ├── ftp_service.py       # FTP upload/delete/listing
+│   │   ├── game_service.py      # Library scanning
+│   │   ├── converter_service.py # ISO → GOD conversion (iso2god-rs)
+│   │   ├── aurora_sync.py       # Aurora .asset artwork sync
+│   │   ├── metadata_service.py  # game.yml and TheGamesDB
+│   │   └── task_service.py      # Background tasks and progress
 │   ├── routers/
-│   │   ├── games.py             # Роуты игр и задач
-│   │   └── settings.py          # Роуты настроек
-│   └── tests/                   # Тесты (converter, ftp)
-├── frontend/                    # index.html, app.js, styles.css
+│   │   ├── games.py             # Game and task routes
+│   │   └── settings.py          # Settings routes
+│   └── tests/
+├── frontend/                    # index.html, app.js, styles.css, locales/
 ├── Dockerfile
 └── docker-compose.yml
 ```
 
-Логи пишутся в `logs/app.log` и в stdout контейнера.
+Logs go to `logs/app.log` and the container stdout.
