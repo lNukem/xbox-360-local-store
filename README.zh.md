@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/assets/logo.webp" alt="Xbox 360 Local Store logo" width="220">
+</p>
+
 # Xbox 360 Local Store
 
 **[English](README.md)** | **[Русский](README.ru.md)**
@@ -69,12 +73,13 @@ docker compose up -d
 
 ### 使用 Docker Hub 预构建镜像
 
-镜像发布后，无需从源码构建：
+最快的方式 — 无需克隆或构建。镜像
+[lnukem/xbox-360-local-store](https://hub.docker.com/r/lnukem/xbox-360-local-store)：
 
 ```yaml
 services:
   xbox-360-local-store:
-    image: <dockerhub-username>/xbox-360-local-store:latest
+    image: lnukem/xbox-360-local-store:latest
     # ...ports/environment/volumes 与 docker-compose.yml 相同
 ```
 

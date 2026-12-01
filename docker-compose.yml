@@ -3,10 +3,10 @@
 # just copy the services.xbox-360-local-store section and adjust the volumes.
 services:
   xbox-360-local-store:
-    # Prebuilt image from Docker Hub (recommended once published):
-    # image: <dockerhub-username>/xbox-360-local-store:latest
-    # Or build from source:
-    build: .
+    # Prebuilt image from Docker Hub (recommended):
+    image: lnukem/xbox-360-local-store:latest
+    # Or build from source instead:
+    # build: .
     container_name: xbox-360-local-store
     restart: unless-stopped
     ports:

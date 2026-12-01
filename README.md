@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/assets/logo.webp" alt="Xbox 360 Local Store logo" width="220">
+</p>
+
 # Xbox 360 Local Store
 
 **[Русский](README.ru.md)** | **[中文](README.zh.md)**
@@ -76,12 +80,13 @@ docker compose up -d
 
 ### Using the prebuilt image from Docker Hub
 
-Once published, you can skip building from source:
+The fastest way — no need to clone or build anything. Pull
+[lnukem/xbox-360-local-store](https://hub.docker.com/r/lnukem/xbox-360-local-store):
 
 ```yaml
 services:
   xbox-360-local-store:
-    image: <dockerhub-username>/xbox-360-local-store:latest
+    image: lnukem/xbox-360-local-store:latest
     # ...same ports/environment/volumes as docker-compose.yml
 ```
 

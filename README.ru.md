@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/assets/logo.webp" alt="Xbox 360 Local Store logo" width="220">
+</p>
+
 # Xbox 360 Local Store
 
 **[English](README.md)** | **[中文](README.zh.md)**
@@ -79,12 +83,13 @@ docker compose up -d
 
 ### Готовый образ с Docker Hub
 
-Когда образ опубликован, собирать из исходников не нужно:
+Самый быстрый способ — ничего не нужно клонировать и собирать. Образ
+[lnukem/xbox-360-local-store](https://hub.docker.com/r/lnukem/xbox-360-local-store):
 
 ```yaml
 services:
   xbox-360-local-store:
-    image: <dockerhub-username>/xbox-360-local-store:latest
+    image: lnukem/xbox-360-local-store:latest
     # ...те же ports/environment/volumes, что в docker-compose.yml
 ```
 
