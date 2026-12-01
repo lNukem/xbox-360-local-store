@@ -155,6 +155,10 @@ File names inside `covers/`:
   and for the 3D box preview on the game page)
 - any other images — screenshots (lightbox carousel on the game page)
 
+> The `covers_psd/` folder in this repo contains Photoshop templates
+> (`front.psd` 575×800, `back.psd`) — a handy starting point for making
+> your own covers.
+
 ## Aurora sync
 
 When a game is installed, artwork from `covers/` is automatically converted

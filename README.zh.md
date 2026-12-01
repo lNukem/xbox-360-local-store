@@ -146,6 +146,9 @@ covers_path: "covers"           # 封面和截图文件夹
   和详情页的 3D 盒装预览）
 - 其他图片 — 截图（详情页中以灯箱轮播显示）
 
+> 仓库中的 `covers_psd/` 文件夹包含 Photoshop 模板
+> （`front.psd` 575×800、`back.psd`）— 方便制作自己的封面。
+
 ## Aurora 同步
 
 安装游戏时，`covers/` 中的图片会自动转换为 Aurora 格式

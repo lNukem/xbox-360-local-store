@@ -7,4 +7,3 @@ config/
 games/
 .env
 *.tar.gz
-covers_psd/
