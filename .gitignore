@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+tmp/
+config/
+games/
+.env
+*.tar.gz
+
+# Рабочие заметки сессии и ключи — не для публикации
+CONTEXT.md
+PROMPT.md
+/suncore.tech
+Снимок экрана*.png

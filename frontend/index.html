@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xbox 360 Local Store</title>
+  <link rel="stylesheet" href="fonts/inter.css" />
+  <link rel="stylesheet" href="fonts/montserrat.css" />
+  <script src="vendor/tailwindcss.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+  <header class="app-header border-b border-gray-700 px-6 py-4 flex items-center gap-3">
+    <img id="brand-logo" src="/api/settings/logo" alt="" class="brand-logo" />
+    <h1 id="brand-title" class="brand-title">Xbox 360 Local Store</h1>
+  </header>
+
+  <nav class="app-header px-6 flex gap-2 items-end">
+    <button data-tab="library" class="tab-btn tab-active" data-i18n="tab_library">Библиотека</button>
+    <button data-tab="console" class="tab-btn" data-i18n="tab_console">На консоли</button>
+    <button data-tab="settings" class="tab-btn" data-i18n="tab_settings">Настройки</button>
+  </nav>
+
+  <main class="p-6 max-w-7xl mx-auto">
+    <!-- Библиотека на сервере -->
+    <section id="tab-library">
+      <div class="section-head">
+        <h2 class="section-title">
+          <span data-i18n="tab_library">Библиотека</span>
+          <span id="library-count" class="section-count"></span>
+        </h2>
+        <div class="section-line"></div>
+        <div class="section-controls">
+          <input id="library-search" type="search" class="input search-input"
+                 data-i18n-placeholder="search_placeholder" placeholder="Поиск по названию" />
+          <label class="sort-label">
+            <span class="meta-label" data-i18n="sort">Сортировка</span>
+            <select id="library-sort" class="select">
+              <option value="name" data-i18n="sort_name">По названию</option>
+              <option value="size" data-i18n="sort_size">По размеру</option>
+              <option value="date" data-i18n="sort_date">По дате</option>
+            </select>
+          </label>
+          <button id="btn-view-library" class="icon-btn" title=""></button>
+          <button id="btn-scan" class="btn-primary" data-i18n="scan">Сканировать</button>
+        </div>
+      </div>
+      <div id="library-status" class="text-sm text-gray-400 mb-3 min-h-[1.25rem]"></div>
+      <div id="games-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+    </section>
+
+    <!-- Установленные на консоли -->
+    <section id="tab-console" class="hidden">
+      <div class="section-head">
+        <h2 class="section-title">
+          <span data-i18n="tab_console">На консоли</span>
+          <span id="console-count" class="section-count"></span>
+        </h2>
+        <div class="section-line"></div>
+        <div class="section-controls">
+          <span id="console-disk" class="text-sm text-gray-400"></span>
+          <button id="btn-view-console" class="icon-btn" title=""></button>
+          <button id="btn-refresh-console" class="btn-primary" data-i18n="refresh">Обновить</button>
+        </div>
+      </div>
+      <div id="console-status" class="text-sm text-gray-400 mb-3 min-h-[1.25rem]"></div>
+      <div id="console-list" class="space-y-2"></div>
+    </section>
+
+    <!-- Настройки -->
+    <section id="tab-settings" class="hidden max-w-lg">
+      <h2 class="section-title mb-4" data-i18n="tab_settings">Настройки</h2>
+      <form id="settings-form" class="space-y-4">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="language">Язык интерфейса</label>
+          <select name="language" class="select w-full">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="app_title_label">Текст заголовка</label>
+          <input name="app_title_text" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="background_label">Фон интерфейса</label>
+          <select name="background" class="select w-full">
+            <option value="default" data-i18n="background_default">Стандартный</option>
+            <option value="alt" data-i18n="background_alt">Альтернативный</option>
+            <option value="custom" data-i18n="background_custom">Свой</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="background_custom_label">Свой фон (PNG/JPEG/WebP, до 15 МБ)</label>
+          <input id="bg-file" type="file" accept="image/png,image/jpeg,image/webp" class="input w-full" />
+          <p class="text-xs text-gray-500 mt-1" data-i18n="background_custom_hint">После загрузки выбор фона переключится на «Свой»</p>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="logo_label">Свой логотип (PNG/JPEG/WebP, до 5 МБ)</label>
+          <div class="flex items-center gap-2">
+            <input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="input w-full" />
+            <button type="button" id="logo-reset" class="icon-btn" data-i18n-title="logo_reset_title" title="Сбросить логотип">✕</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="console_ip">IP консоли</label>
+          <input name="console_host" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="ftp_port">FTP-порт</label>
+          <input name="console_ftp_port" type="number" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="ftp_user">FTP-логин</label>
+          <input name="ftp_user" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="ftp_password">FTP-пароль (пусто — не менять)</label>
+          <input name="ftp_password" type="password" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="games_path">Папка с играми на сервере</label>
+          <input name="games_path" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="console_games_path">Папка с играми на консоли</label>
+          <input name="console_games_path" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="temp_path">Папка временных файлов</label>
+          <input name="temp_path" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="api_key">Ключ TheGamesDB API</label>
+          <input name="thegamesdb_api_key" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="webui_user">Логин webUI Aurora (для свободного места)</label>
+          <input name="webui_user" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="webui_password">Пароль webUI Aurora (пусто — не менять)</label>
+          <input name="webui_password" type="password" class="input w-full" />
+        </div>
+        <button type="submit" class="btn-primary" data-i18n="save">Сохранить</button>
+        <span id="settings-status" class="text-sm ml-3"></span>
+      </form>
+    </section>
+  </main>
+
+  <!-- Страница игры (рендерится из app.js) -->
+  <section id="game-detail" class="hidden fixed inset-0 z-50 overflow-y-auto bg-gray-900"></section>
+
+  <!-- Лайтбокс скриншотов (рендерится из app.js) -->
+  <section id="lightbox" class="hidden fixed inset-0 z-[60] flex items-center justify-center"></section>
+
+  <!-- Мастер первого запуска -->
+  <div id="wizard" class="hidden fixed inset-0 z-[70] overflow-y-auto bg-black/70 backdrop-blur-sm">
+    <div class="wizard-card">
+      <h2 class="text-2xl font-bold mb-2" data-i18n="wizard_title">Первоначальная настройка</h2>
+      <p class="text-gray-400 text-sm mb-6" data-i18n="wizard_hint">Укажите параметры подключения к консоли и папки хранения. Всё это можно изменить позже на вкладке «Настройки».</p>
+      <form id="wizard-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="language">Язык интерфейса</label>
+          <select name="language" class="select w-full">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="console_ip">IP консоли</label>
+          <input name="console_host" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="ftp_port">FTP-порт</label>
+          <input name="console_ftp_port" type="number" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="ftp_user">FTP-логин</label>
+          <input name="ftp_user" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="wizard_ftp_password">FTP-пароль</label>
+          <input name="ftp_password" type="password" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="games_path">Папка с играми на сервере</label>
+          <input name="games_path" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="console_games_path">Папка с играми на консоли</label>
+          <input name="console_games_path" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="temp_path">Папка временных файлов</label>
+          <input name="temp_path" required class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="api_key_optional">Ключ TheGamesDB API (необязательно)</label>
+          <input name="thegamesdb_api_key" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="webui_user_optional">Логин webUI Aurora (необязательно)</label>
+          <input name="webui_user" class="input w-full" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" data-i18n="webui_password_optional">Пароль webUI Aurora (необязательно)</label>
+          <input name="webui_password" type="password" class="input w-full" />
+        </div>
+        <div class="md:col-span-2 flex items-center gap-3 mt-2">
+          <button type="submit" class="btn-primary px-6 py-2.5" data-i18n="wizard_start">Начать работу</button>
+          <span id="wizard-status" class="text-sm"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Всплывающие уведомления -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 items-end"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

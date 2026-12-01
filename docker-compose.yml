@@ -1,0 +1,34 @@
+# Xbox 360 Local Store — автономный docker-compose.
+# При переносе в общий compose-файл (рядом с nextcloud и samba)
+# достаточно скопировать секцию services.xbox-360-local-store и volumes.
+services:
+  xbox-360-local-store:
+    build: .
+    container_name: xbox-360-local-store
+    restart: unless-stopped
+    ports:
+      - "8888:8888"
+    environment:
+      # Доступ к FTP консоли (Aurora/FSD). По умолчанию xbox/xbox.
+      CONSOLE_HOST: ${CONSOLE_HOST:-192.168.10.50}
+      CONSOLE_FTP_PORT: ${CONSOLE_FTP_PORT:-21}
+      FTP_USER: ${FTP_USER:-xbox}
+      FTP_PASSWORD: ${FTP_PASSWORD:-xbox}
+      # Ключ https://thegamesdb.net/ (бесплатный), для обложек
+      THEGAMESDB_API_KEY: ${THEGAMESDB_API_KEY:-}
+      # Пути внутри контейнера
+      GAMES_PATH: /data/games
+      TEMP_PATH: /data/tmp
+      CONFIG_DIR: /data/config
+    volumes:
+      # Папка с играми на сервере (поменяйте на свой путь в .env)
+      - ${GAMES_LIBRARY:-./games}:/data/games
+      # Временные файлы конвертации — нужно место под размер ISO (до 8 ГБ)
+      - ${TEMP_DIR:-./tmp}:/data/tmp
+      # Настройки и логи
+      - ${CONFIG_DIR:-./config}:/data/config
+      - ./logs:/app/logs
+      # Сокет Docker — нужен только чтобы после скачивания игры с консоли
+      # попросить Nextcloud проиндексировать новую папку (occ files:scan).
+      # Опционально: без него всё работает, индексация случится позже сама.
+      - /var/run/docker.sock:/var/run/docker.sock
