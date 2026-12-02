@@ -15,6 +15,12 @@ Aurora dashboard.
 Think of it as your own local Xbox store: the server holds the library,
 the console is the client, and everything stays inside your LAN.
 
+<p align="center">
+  <img src="screenshots/library.jpg" alt="Library" width="32%">
+  <img src="screenshots/console.jpg" alt="On Console" width="32%">
+  <img src="screenshots/game.jpg" alt="Game page" width="32%">
+</p>
+
 ## Features
 
 - **Library browser** — grid or list view, search, genre-based "similar games"

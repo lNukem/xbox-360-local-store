@@ -97,5 +97,10 @@
   "background_custom_label": "Custom background (PNG/JPEG/WebP, up to 15 MB)",
   "background_custom_hint": "After upload the background setting switches to Custom",
   "bg_uploaded": "Background uploaded",
-  "bg_failed": "Background upload failed: {e}"
+  "bg_failed": "Background upload failed: {e}",
+  "unit_b": "B",
+  "unit_kb": "KB",
+  "unit_mb": "MB",
+  "unit_gb": "GB",
+  "unit_tb": "TB"
 }

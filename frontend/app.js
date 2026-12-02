@@ -111,11 +111,12 @@ async function api(path, options = {}) {
 
 function humanSize(bytes) {
   let value = bytes;
-  for (const unit of ["Б", "КБ", "МБ", "ГБ", "ТБ"]) {
-    if (value < 1024 || unit === "ТБ") return `${value.toFixed(1)} ${unit}`;
+  const units = [t("unit_b"), t("unit_kb"), t("unit_mb"), t("unit_gb"), t("unit_tb")];
+  for (const unit of units) {
+    if (value < 1024 || unit === units[units.length - 1]) return `${value.toFixed(1)} ${unit}`;
     value /= 1024;
   }
-  return `${value.toFixed(1)} ТБ`;
+  return `${value.toFixed(1)} ${units[units.length - 1]}`;
 }
 
 function escapeHtml(text) {

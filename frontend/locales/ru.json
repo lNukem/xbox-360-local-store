@@ -97,5 +97,10 @@
   "background_custom_label": "Свой фон (PNG/JPEG/WebP, до 15 МБ)",
   "background_custom_hint": "После загрузки выбор фона переключится на «Свой»",
   "bg_uploaded": "Фон загружен",
-  "bg_failed": "Не удалось загрузить фон: {e}"
+  "bg_failed": "Не удалось загрузить фон: {e}",
+  "unit_b": "Б",
+  "unit_kb": "КБ",
+  "unit_mb": "МБ",
+  "unit_gb": "ГБ",
+  "unit_tb": "ТБ"
 }

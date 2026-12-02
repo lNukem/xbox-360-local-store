@@ -13,6 +13,12 @@
 可以把它理解为你的本地 Xbox 商店：服务器保存游戏库，主机是客户端，
 一切都留在你的局域网内。
 
+<p align="center">
+  <img src="screenshots/library.jpg" alt="游戏库" width="32%">
+  <img src="screenshots/console.jpg" alt="主机上" width="32%">
+  <img src="screenshots/game.jpg" alt="游戏详情页" width="32%">
+</p>
+
 ## 功能特性
 
 - **游戏库浏览** — 网格或列表视图、搜索、按类型推荐「相似游戏」

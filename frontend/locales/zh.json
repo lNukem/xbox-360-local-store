@@ -97,5 +97,10 @@
   "background_custom_label": "自定义背景（PNG/JPEG/WebP，最大 15 MB）",
   "background_custom_hint": "上传后背景设置将切换为“自定义”",
   "bg_uploaded": "背景已上传",
-  "bg_failed": "背景上传失败：{e}"
+  "bg_failed": "背景上传失败：{e}",
+  "unit_b": "B",
+  "unit_kb": "KB",
+  "unit_mb": "MB",
+  "unit_gb": "GB",
+  "unit_tb": "TB"
 }
