@@ -4,7 +4,7 @@
 
 # Xbox 360 Local Store
 
-**[Русский](README.ru.md)** | **[中文](README.zh.md)**
+**[Русский](README.ru.md)** | **[中文](README.zh.md)** | **[Українська](README.uk.md)**
 
 A self-hosted web app for managing games on a modded Xbox 360 (RGH/JTAG)
 over your local network. It scans a game library on your server, shows a

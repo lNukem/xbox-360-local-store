@@ -4,7 +4,7 @@
 
 # Xbox 360 Local Store
 
-**[English](README.md)** | **[中文](README.zh.md)**
+**[English](README.md)** | **[中文](README.zh.md)** | **[Українська](README.uk.md)**
 
 Self-hosted веб-приложение для управления играми на модифицированной
 Xbox 360 (RGH/JTAG) по локальной сети. Сканирует библиотеку игр на сервере,

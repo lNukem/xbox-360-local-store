@@ -4,7 +4,7 @@
 
 # Xbox 360 Local Store
 
-**[English](README.md)** | **[Русский](README.ru.md)**
+**[English](README.md)** | **[Русский](README.ru.md)** | **[Українська](README.uk.md)**
 
 一个自托管的 Web 应用，用于在局域网内管理已破解 Xbox 360（RGH/JTAG）上的游戏。
 它扫描服务器上的游戏库，以类似商店的界面展示封面，通过 FTP 将游戏安装到主机
