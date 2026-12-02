@@ -163,11 +163,12 @@ def compose_boxart(front, background=None, back=None, spine=None, size=(900, 600
         else:
             spine_img = Image.new("RGBA", (spine_w, th), (10, 10, 10, 255))
         canvas.paste(spine_img, (spine_x, 0))
-    # front cover, flush right, full height
+    # front cover, flush right, full height; никогда не залезает
+    # на зону задника/корешка (максимум front_w, шов ровный)
     fw, fh = front.size
     scale = th / fh
     front_r = front.convert("RGBA").resize((round(fw * scale), th), Image.LANCZOS)
-    if front_r.width > front_w + spine_w:
-        front_r = front_r.crop((front_r.width - front_w - spine_w, 0, front_r.width, th))
+    if front_r.width > front_w:
+        front_r = front_r.crop((front_r.width - front_w, 0, front_r.width, th))
     canvas.paste(front_r, (tw - front_r.width, 0), front_r)
     return canvas

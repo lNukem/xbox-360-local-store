@@ -100,6 +100,18 @@ def test_compose_boxart_back_covers_spine_zone():
     assert img2.getpixel((spine_x + 5, 300))[:3] == (0, 0, 255)
 
 
+def test_compose_boxart_front_does_not_overlap_back():
+    """front не залезает на зону back/корешка: шов ровный, без нахлеста."""
+    from PIL import Image
+    front = Image.new("RGBA", (575, 800), (255, 0, 0, 255))
+    back = Image.new("RGBA", (700, 600), (0, 255, 0, 255))
+    img = aurora_asset.compose_boxart(front, back=back)
+    front_w = round(900 * 0.47)
+    seam = 900 - front_w
+    assert img.getpixel((seam, 300))[:3] == (255, 0, 0)
+    assert img.getpixel((seam - 1, 300))[:3] == (0, 255, 0)
+
+
 def test_screenshots_exclude_back_and_spine(tmp_path):
     from backend.services.metadata_service import MetadataService
     covers = tmp_path / "covers"
