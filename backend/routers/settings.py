@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from ..config import CONFIG_DIR, load_settings, save_settings
 from ..models import Settings, SettingsUpdate
+from ..services.i18n import tr
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -49,11 +50,11 @@ async def _save_branding_upload(
     if len(data) > max_size:
         raise HTTPException(
             status_code=413,
-            detail=f"Файл слишком большой (максимум {max_size // 1024 // 1024} МБ)",
+            detail=tr("file_too_large", max_mb=max_size // 1024 // 1024),
         )
     ext = _detect_image_ext(data)
     if ext is None:
-        raise HTTPException(status_code=415, detail="Нужен файл PNG, JPEG или WebP")
+        raise HTTPException(status_code=415, detail=tr("bad_image_type"))
     _delete_branding_file(prefix)
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     (CONFIG_DIR / f"{prefix}.{ext}").write_bytes(data)

@@ -174,13 +174,15 @@ covers_path: "covers"           # 封面和截图文件夹
 
 ## 界面翻译
 
-界面自带俄语、英语和中文。所有字符串位于
-`frontend/locales/<代码>.json` — 简单的 `"键": "字符串"` 字典。
+界面自带俄语、英语和中文。界面字符串位于 `frontend/locales/<代码>.json`，
+服务器消息（任务状态、错误）位于 `backend/locales/<代码>.json` — 均为简单的
+`"键": "字符串"` 字典。
 
 添加新语言：
 
 1. 将 `frontend/locales/en.json` 复制为 `frontend/locales/<代码>.json`
    （例如 `de.json`）并翻译内容。请勿修改键名和 `{name}` 形式的占位符。
+   同样将 `backend/locales/en.json` 复制为 `backend/locales/<代码>.json`。
 2. 在 `frontend/app.js` 开头的 `AVAILABLE_LANGS` 中添加语言代码。
 3. 在 `frontend/index.html` 的语言下拉框（设置页和首次启动向导）中
    添加 `<option value="<代码>">`。

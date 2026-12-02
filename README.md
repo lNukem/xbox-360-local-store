@@ -186,14 +186,17 @@ custom logo).
 
 ## Interface translations
 
-The UI ships with Russian, English and Chinese. All strings live in
-`frontend/locales/<code>.json` — plain `"key": "string"` dictionaries.
+The UI ships with Russian, English and Chinese. Interface strings live in
+`frontend/locales/<code>.json`; server messages (task statuses, errors) —
+in `backend/locales/<code>.json`. Both are plain `"key": "string"`
+dictionaries.
 
 To add a language:
 
 1. Copy `frontend/locales/en.json` to `frontend/locales/<code>.json`
    (e.g. `de.json`) and translate the values. Keep the keys and `{name}`-style
-   placeholders untouched.
+   placeholders untouched. Do the same for `backend/locales/en.json` →
+   `backend/locales/<code>.json`.
 2. Add the language code to `AVAILABLE_LANGS` at the top of `frontend/app.js`.
 3. Add an `<option value="<code>">` to the language selects in
    `frontend/index.html` (settings tab and first-run wizard).

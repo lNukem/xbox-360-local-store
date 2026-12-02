@@ -29,6 +29,7 @@ from pathlib import Path
 from ..models import GameMetadata
 from . import aurora_asset
 from .ftp_service import FTPService
+from .i18n import tr
 from .metadata_service import (
     BACK_NAMES,
     BG_NAMES,
@@ -76,7 +77,14 @@ _GENRE_HINTS = (
 
 
 class AuroraSyncError(Exception):
-    """Ошибка синхронизации с Aurora с понятным сообщением."""
+    """Ошибка синхронизации с Aurora с понятным сообщением.
+
+    code — машинный код ошибки для проверок в коде (текст локализуется).
+    """
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def find_title_id(game_dir: Path) -> str | None:
@@ -252,7 +260,8 @@ class AuroraSyncService:
         title_id = find_title_id(game_dir) or title_id
         if title_id is None:
             raise AuroraSyncError(
-                f"Не найден TitleID (hex-подпапка) в {game_dir}"
+                tr("title_id_not_found", path=game_dir),
+                code="title_id_not_found",
             )
 
         assets: dict[str, bytes] = {}
@@ -322,12 +331,11 @@ class AuroraSyncService:
         dbids = await self.find_game_dbids(title_id)
         if dbids is None:
             raise AuroraSyncError(
-                "Aurora не найдена на консоли (нет content.db) — арты не залиты"
+                tr("aurora_not_found"), code="aurora_not_found"
             )
         if not dbids:
             raise AuroraSyncError(
-                "Игра ещё не просканирована Aurora — пересканируйте "
-                "и повторите синхронизацию"
+                tr("aurora_not_scanned"), code="aurora_not_scanned"
             )
 
         for dbid in dbids:
@@ -375,7 +383,7 @@ class AuroraSyncService:
             try:
                 return await self.sync(game_dir, metadata, title_id)
             except AuroraSyncError as exc:
-                if "просканирована" not in str(exc) or elapsed >= timeout:
+                if exc.code != "aurora_not_scanned" or elapsed >= timeout:
                     logger.warning("Синхронизация с Aurora не удалась: %s", exc)
                     return None
                 if progress_cb:

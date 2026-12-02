@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
+from .i18n import tr
+
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[int, int], None]  # (байт отправлено, байт всего)
@@ -97,7 +99,10 @@ class FTPService:
                 if attempt < self.retries:
                     time.sleep(2)
         raise FTPError(
-            f"Не удалось подключиться к консоли {self.host}:{self.port}: {last_error}"
+            tr(
+                "ftp_connect_failed",
+                host=self.host, port=self.port, error=last_error,
+            )
         )
 
     @staticmethod
@@ -145,7 +150,7 @@ class FTPService:
         try:
             ftp.cwd(path)
         except ftplib.error_perm as exc:
-            raise FTPError(f"Папка {path} не найдена на консоли: {exc}") from exc
+            raise FTPError(tr("ftp_folder_not_found", path=path, error=exc)) from exc
 
         entries: list[tuple[str, bool, int]] = []
         for line in ftp.nlst():
@@ -284,7 +289,7 @@ class FTPService:
                     "FTP: удаление %s, попытка %d/3: %s", path, attempt + 1, exc
                 )
                 time.sleep(1)
-        raise FTPError(f"Консоль отказалась удалять {path}: {last_error}")
+        raise FTPError(tr("ftp_delete_refused", path=path, error=last_error))
 
     def _scan_game(
         self, ftp: ftplib.FTP, game_dir: str
@@ -473,7 +478,7 @@ class FTPService:
         """Рекурсивно загружает локальную папку на консоль."""
         local = Path(local_path)
         if not local.is_dir():
-            raise FTPError(f"Локальная папка не найдена: {local}")
+            raise FTPError(tr("local_folder_not_found", path=local))
         remote_path = self._normalize(remote_path)
         logger.info("Загрузка %s -> %s", local, remote_path)
         await asyncio.to_thread(

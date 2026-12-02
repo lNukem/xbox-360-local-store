@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..models import Game, GameFormat
+from .i18n import tr
 from .metadata_service import BG_NAMES, LOGO_NAMES, MetadataService
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ class GameService:
         """Сканирует папку: каждая подпапка — одна игра."""
         root = Path(games_path)
         if not root.is_dir():
-            raise FileNotFoundError(f"Папка с играми не найдена: {root}")
+            raise FileNotFoundError(tr("games_folder_not_found", path=root))
 
         game_dirs = sorted(
             (p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")),

@@ -13,6 +13,8 @@ import shutil
 from pathlib import Path
 from typing import Callable
 
+from .i18n import tr
+
 logger = logging.getLogger(__name__)
 
 PercentCallback = Callable[[int], None]
@@ -49,12 +51,9 @@ class ConverterService:
         iso_path = Path(iso_path)
         output_dir = Path(output_dir)
         if not iso_path.is_file():
-            raise ConverterError(f"ISO-файл не найден: {iso_path}")
+            raise ConverterError(tr("iso_not_found", path=iso_path))
         if not self.is_available():
-            raise ConverterError(
-                "Конвертер iso2god не найден в системе "
-                f"(искали: {self.binary}). Проверьте установку."
-            )
+            raise ConverterError(tr("converter_missing", binary=self.binary))
 
         output_dir.mkdir(parents=True, exist_ok=True)
         logger.info("Конвертация %s -> %s", iso_path, output_dir)
@@ -82,7 +81,7 @@ class ConverterService:
         if return_code != 0:
             details = "\n".join(output_tail[-5:]) or "нет вывода"
             raise ConverterError(
-                f"iso2god завершился с кодом {return_code}. Последние строки:\n{details}"
+                tr("conversion_failed", code=return_code, details=details)
             )
 
         god_dir = self._find_god_dir(output_dir)

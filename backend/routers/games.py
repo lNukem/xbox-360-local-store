@@ -36,6 +36,7 @@ from ..services.aurora_sync import (
 from ..services.converter_service import ConverterError, ConverterService
 from ..services.ftp_service import FTPError, FTPService
 from ..services.game_service import GameService
+from ..services.i18n import tr
 from ..services.metadata_service import MetadataService
 from ..services.nova_service import NovaService
 from ..services.task_service import TaskService
@@ -126,13 +127,13 @@ async def game_boxart(game_id: str) -> Response:
     service = _game_service_instance(settings)
     game = service.get(game_id)
     if game is None:
-        raise HTTPException(status_code=404, detail="Игра не найдена")
+        raise HTTPException(status_code=404, detail=tr("game_not_found"))
     covers_path = game.metadata.covers_path if game.metadata else "covers"
     boxart = await asyncio.to_thread(
         build_boxart_image, Path(game.path), covers_path
     )
     if boxart is None:
-        raise HTTPException(status_code=404, detail="Нет обложки для боксарта")
+        raise HTTPException(status_code=404, detail=tr("boxart_no_cover"))
     buf = io.BytesIO()
     boxart.save(buf, "PNG")
     return Response(buf.getvalue(), media_type="image/png")
@@ -145,7 +146,7 @@ async def game_image(game_id: str, filename: str) -> FileResponse:
     service = _game_service_instance(settings)
     image = service.image_file(game_id, filename)
     if image is None:
-        raise HTTPException(status_code=404, detail="Изображение не найдено")
+        raise HTTPException(status_code=404, detail=tr("image_not_found"))
     return _image_response(image)
 
 
@@ -163,7 +164,7 @@ async def install_game(game_id: str) -> TaskInfo:
     if game is None:
         raise HTTPException(
             status_code=404,
-            detail="Игра не найдена. Обновите список игр и повторите.",
+            detail=tr("game_not_found_refresh"),
         )
     task = tasks.create(kind="install", game_id=game_id, game_name=game.name)
     asyncio.create_task(_run_install(task.id, game, settings))
@@ -179,14 +180,14 @@ async def _run_install(task_id: str, game: Game, settings: Settings) -> None:
     upload_span = 100 - upload_base
     try:
         if game.format == GameFormat.ISO:
-            tasks.update(task_id, TaskStatus.CONVERTING, 0, "Конвертация ISO в GOD")
+            tasks.update(task_id, TaskStatus.CONVERTING, 0, tr("task_converting"))
             iso = _largest_iso(Path(game.path))
             god_dir = await ConverterService().convert(
                 iso,
                 temp_dir,
                 progress_cb=lambda pct: tasks.update(
                     task_id, TaskStatus.CONVERTING, pct // 2,
-                    f"Конвертация: {pct}%",
+                    tr("task_converting_pct", pct=pct),
                 ),
             )
             source, remote_name = god_dir, god_dir.name
@@ -194,27 +195,27 @@ async def _run_install(task_id: str, game: Game, settings: Settings) -> None:
             source, remote_name = Path(game.path), Path(game.path).name
 
         remote_path = posixpath.join(settings.console_games_path, remote_name)
-        tasks.update(task_id, TaskStatus.UPLOADING, upload_base, "Загрузка на консоль")
+        tasks.update(task_id, TaskStatus.UPLOADING, upload_base, tr("task_uploading"))
         await _ftp(settings).upload_folder(
             source,
             remote_path,
             progress_cb=lambda sent, total: tasks.update(
                 task_id, TaskStatus.UPLOADING,
                 upload_base + (sent * upload_span // total) if total else upload_base,
-                f"Загружено {_human(sent)} из {_human(total)}",
+                tr("task_upload_progress", sent=_human(sent), total=_human(total)),
             ),
         )
-        tasks.update(task_id, TaskStatus.UPLOADING, 100, "Синхронизация с Aurora")
+        tasks.update(task_id, TaskStatus.UPLOADING, 100, tr("task_aurora_sync"))
         _remember_install(settings, remote_name, game, source)
         await _sync_aurora(task_id, source, game, settings)
-        tasks.update(task_id, TaskStatus.DONE, 100, "Готово")
+        tasks.update(task_id, TaskStatus.DONE, 100, tr("task_done"))
         logger.info("Игра %r установлена на консоль", game.name)
     except (ConverterError, FTPError) as exc:
         logger.error("Установка %r не удалась: %s", game.name, exc)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Неожиданная ошибка при установке %r", game.name)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)  # удаляем временные файлы
         _drop_from_caches(settings)  # на консоли мог появиться новый каталог
@@ -246,7 +247,7 @@ def _largest_iso(game_dir: Path) -> Path:
         reverse=True,
     )
     if not isos:
-        raise ConverterError(f"В папке {game_dir} не найден ISO-файл")
+        raise ConverterError(tr("no_iso_in_folder", path=game_dir))
     return isos[0]
 
 
@@ -277,7 +278,7 @@ async def _sync_aurora(
             title_id=title_id,
             progress_cb=lambda _e, _t: tasks.update(
                 task_id, TaskStatus.UPLOADING, 100,
-                "Ожидание сканирования Aurora (пересканируйте в Aurora)",
+                tr("task_aurora_wait"),
             ),
         )
         if result is None:
@@ -479,17 +480,17 @@ async def delete_console_game(name: str) -> TaskInfo:
 async def _run_delete(task_id: str, name: str, settings: Settings) -> None:
     remote_path = posixpath.join(settings.console_games_path, name)
     try:
-        tasks.update(task_id, TaskStatus.DELETING, 50, "Удаление с консоли")
+        tasks.update(task_id, TaskStatus.DELETING, 50, tr("task_deleting"))
         await _ftp(settings).delete_folder(remote_path)
-        tasks.update(task_id, TaskStatus.DONE, 100, "Удалено")
+        tasks.update(task_id, TaskStatus.DONE, 100, tr("task_deleted"))
         logger.info("Игра %r удалена с консоли", name)
         _remove_cached_game(settings, name)
     except FTPError as exc:
         logger.error("Удаление %r не удалось: %s", name, exc)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Неожиданная ошибка при удалении %r", name)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
 
 
 @router.post("/console/games/{name}/sync-assets")
@@ -510,7 +511,7 @@ async def sync_console_game_assets(name: str) -> dict:
     if match is None:
         raise HTTPException(
             status_code=404,
-            detail="Игра не найдена в библиотеке сервера — арты брать неоткуда",
+            detail=tr("console_game_not_in_library"),
         )
     sync = AuroraSyncService(_ftp(settings), settings.aurora_data_path)
     try:
@@ -804,7 +805,7 @@ async def console_meta_image(slug: str, filename: str) -> FileResponse:
     Пока фоновая загрузка не докачала файл — отдаётся заглушка.
     """
     if not re.fullmatch(r"[0-9a-f]{12}", slug) or Path(filename).name != filename:
-        raise HTTPException(status_code=404, detail="Изображение не найдено")
+        raise HTTPException(status_code=404, detail=tr("image_not_found"))
     file = _CONSOLE_META_DIR / slug / filename
     if not file.is_file():
         return _image_response(PLACEHOLDER)
@@ -830,27 +831,30 @@ async def _run_download(task_id: str, name: str, settings: Settings) -> None:
     remote_path = posixpath.join(settings.console_games_path, name)
     local_path = Path(settings.games_path) / name
     try:
-        tasks.update(task_id, TaskStatus.UPLOADING, 0, "Скачивание с консоли")
+        tasks.update(task_id, TaskStatus.UPLOADING, 0, tr("task_downloading"))
         await _ftp(settings).download_folder(
             remote_path,
             local_path,
             progress_cb=lambda received, total: tasks.update(
                 task_id, TaskStatus.UPLOADING,
                 (received * 100 // total) if total else 0,
-                f"Скачано {_human(received)} из {_human(total)}",
+                tr(
+                    "task_download_progress",
+                    received=_human(received), total=_human(total),
+                ),
             ),
         )
-        tasks.update(task_id, TaskStatus.UPLOADING, 100, "Индексация в Nextcloud")
+        tasks.update(task_id, TaskStatus.UPLOADING, 100, tr("task_nextcloud_index"))
         _chown_to_www_data(local_path)
         await _nextcloud_rescan(name)
-        tasks.update(task_id, TaskStatus.DONE, 100, "Готово")
+        tasks.update(task_id, TaskStatus.DONE, 100, tr("task_done"))
         logger.info("Игра %r скопирована на сервер в %s", name, local_path)
     except FTPError as exc:
         logger.error("Скачивание %r не удалось: %s", name, exc)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Неожиданная ошибка при скачивании %r", name)
-        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message="Ошибка")
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
 
 
 def _chown_to_www_data(path: Path) -> None:
@@ -916,7 +920,7 @@ async def list_tasks() -> list[TaskInfo]:
 async def get_task(task_id: str) -> TaskInfo:
     task = tasks.get(task_id)
     if task is None:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
+        raise HTTPException(status_code=404, detail=tr("task_not_found"))
     return task
 
 
@@ -933,8 +937,9 @@ async def _fill_covers(service: GameService, games: list[Game]) -> None:
 def _human(size: int) -> str:
     """Человекочитаемый размер для сообщений о прогрессе."""
     value = float(size)
-    for unit in ("Б", "КБ", "МБ", "ГБ"):
-        if value < 1024 or unit == "ГБ":
+    units = (tr("unit_b"), tr("unit_kb"), tr("unit_mb"), tr("unit_gb"))
+    for unit in units:
+        if value < 1024 or unit == units[-1]:
             return f"{value:.1f} {unit}"
         value /= 1024
-    return f"{value:.1f} ГБ"
+    return f"{value:.1f} {units[-1]}"
