@@ -99,6 +99,29 @@ services:
     # ...те же ports/environment/volumes, что в docker-compose.yml
 ```
 
+### Kubernetes
+
+Готовые манифесты лежат в `k8s/` (Kustomize):
+
+```bash
+# 1. Отредактируйте k8s/pv-games.yaml (NFS-сервер и путь к библиотеке),
+#    k8s/deployment.yaml (CONSOLE_HOST) и k8s/ingress.yaml (host).
+# 2. Создайте секрет с реальными значениями локально (не коммитьте его):
+kubectl apply -f k8s/secret.yaml
+# 3. Развёртывание:
+kubectl apply -k k8s/
+```
+
+Внутри: `Deployment` (1 реплика, `Recreate`, пробы на `/healthz`),
+`Service` + `Ingress`, NFS `PersistentVolume` под библиотеку игр, маленький
+PVC под настройки, `emptyDir` под временные файлы конвертации. Пароль FTP
+и ключ TheGamesDB передаются через `Secret`. Приложение по дизайну
+однорепличное (in-memory реестр задач, лимиты FTP консоли).
+
+> Рескан Nextcloud через Docker-сокет (при скачивании игры с консоли)
+> в k8s недоступен и мягко пропускается — Nextcloud проиндексирует папку
+> по своему расписанию.
+
 ### Переменные окружения
 
 | Переменная | По умолчанию | Описание |

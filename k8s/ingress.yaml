@@ -1,0 +1,22 @@
+# Ingress (пример для nginx ingress controller).
+# Поменяйте host под свой домен или закомментируйте resource, если не нужен.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: xbox-360-local-store
+  namespace: xbox-360-local-store
+  # annotations:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: "0"  # на будущее, если будет upload
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: xbox-store.example.local  # <-- ваше доменное имя
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: xbox-360-local-store
+                port:
+                  number: 8888

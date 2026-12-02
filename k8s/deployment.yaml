@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: xbox-360-local-store
+  namespace: xbox-360-local-store
+spec:
+  replicas: 1  # внутри in-memory реестр задач и FTP — масштабировать нельзя
+  strategy:
+    type: Recreate  # тома RWO; rolling update невозможен
+  selector:
+    matchLabels:
+      app: xbox-360-local-store
+  template:
+    metadata:
+      labels:
+        app: xbox-360-local-store
+    spec:
+      containers:
+        - name: app
+          image: lnukem/xbox-360-local-store:latest
+          ports:
+            - containerPort: 8888
+          env:
+            - name: CONSOLE_HOST
+              value: "192.168.10.108"  # <-- IP вашей консоли
+            - name: CONSOLE_FTP_PORT
+              value: "21"
+            - name: FTP_USER
+              value: "xbox"
+            - name: FTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: xbox-360-local-store
+                  key: FTP_PASSWORD
+            - name: THEGAMESDB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: xbox-360-local-store
+                  key: THEGAMESDB_API_KEY
+                  optional: true
+            - name: GAMES_PATH
+              value: /data/games
+            - name: TEMP_PATH
+              value: /data/tmp
+            - name: CONFIG_DIR
+              value: /data/config
+          volumeMounts:
+            - name: games
+              mountPath: /data/games
+            - name: tmp
+              mountPath: /data/tmp
+            - name: config
+              mountPath: /data/config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"       # iso2god жаден до CPU во время конвертации
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8888
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8888
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: games
+          persistentVolumeClaim:
+            claimName: games
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Gi  # хватает на конвертацию одного ISO (до 8 ГБ + запас)
+        - name: config
+          persistentVolumeClaim:
+            claimName: config

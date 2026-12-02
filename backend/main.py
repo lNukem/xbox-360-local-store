@@ -38,6 +38,12 @@ app.include_router(games.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
 
 
+@app.get("/healthz", include_in_schema=False)
+async def healthz() -> dict:
+    """Простой health-проб для k8s (liveness/readiness)."""
+    return {"status": "ok"}
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Единый обработчик ошибок: фронтенду возвращается понятное сообщение."""

@@ -89,6 +89,27 @@ services:
     # ...ports/environment/volumes 与 docker-compose.yml 相同
 ```
 
+### Kubernetes
+
+现成的清单位于 `k8s/`（Kustomize）：
+
+```bash
+# 1. 编辑 k8s/pv-games.yaml（NFS 服务器与游戏库路径）、
+#    k8s/deployment.yaml（CONSOLE_HOST）和 k8s/ingress.yaml（域名）。
+# 2. 在本地创建包含真实值的 Secret（请勿提交到 git）：
+kubectl apply -f k8s/secret.yaml
+# 3. 部署：
+kubectl apply -k k8s/
+```
+
+包含内容：`Deployment`（1 个副本，`Recreate`，基于 `/healthz` 的探针）、
+`Service` + `Ingress`、用于游戏库的 NFS `PersistentVolume`、用于设置的
+小型 PVC、用于转换临时文件的 `emptyDir`。FTP 密码和 TheGamesDB 密钥通过
+`Secret` 传递。应用按设计为单副本（内存任务注册表、主机 FTP 限制）。
+
+> 基于 Docker socket 的 Nextcloud 重新索引（从主机下载游戏时使用）
+> 在 k8s 中不可用，会被静默跳过 — Nextcloud 会按自己的计划索引文件夹。
+
 ### 环境变量
 
 | 变量 | 默认值 | 说明 |
