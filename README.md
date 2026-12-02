@@ -33,7 +33,7 @@ the console is the client, and everything stays inside your LAN.
   from the console to the server
 - **Aurora artwork sync** — covers/backgrounds/icons/banners/screenshots are
   converted to Aurora `.asset` format and uploaded automatically after install
-- **Multi-language UI** — Russian, English, Chinese;
+- **Multi-language UI** — Russian, English, Chinese, Ukrainian;
   [add your own](#interface-translations)
 - **Customizable branding** — app title, background image (built-in or your
   own), custom logo
@@ -192,7 +192,7 @@ custom logo).
 
 ## Interface translations
 
-The UI ships with Russian, English and Chinese. Interface strings live in
+The UI ships with Russian, English, Chinese and Ukrainian. Interface strings live in
 `frontend/locales/<code>.json`; server messages (task statuses, errors) —
 in `backend/locales/<code>.json`. Both are plain `"key": "string"`
 dictionaries.
