@@ -8,9 +8,9 @@
 // в строках подставляются из кода — не переводите имена в скобках.
 // ---------------------------------------------------------------------
 
-const AVAILABLE_LANGS = ["ru", "en", "zh"];
+const AVAILABLE_LANGS = ["ru", "en", "zh", "uk"];
 const DEFAULT_LANG = "ru";
-const DATE_LOCALES = { ru: "ru-RU", en: "en-US", zh: "zh-CN" };
+const DATE_LOCALES = { ru: "ru-RU", en: "en-US", zh: "zh-CN", uk: "uk-UA" };
 const LOCALES = {}; // lang -> { key: string }
 
 async function loadLocale(lang) {
