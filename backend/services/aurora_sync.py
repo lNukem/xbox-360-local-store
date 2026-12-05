@@ -92,12 +92,25 @@ def find_title_id(game_dir: Path) -> str | None:
 
     Ищется как прямо в папке игры, так и в консольной структуре
     Content/0000000000000000/<TitleID>, если игра лежит так.
+
+    Папка-кандидат должна сама содержать hex-подпапку контента
+    (00007000 и т.п.) — иначе игры «папкой» без папки TitleID
+    (Injustice/00007000/...) ошибочно давали бы TitleID=00000002.
     """
     candidates = [game_dir, game_dir / "Content" / "0000000000000000"]
     for base in candidates:
         try:
             for entry in base.iterdir():
-                if entry.is_dir() and _TITLE_ID_RE.match(entry.name):
+                if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
+                    continue
+                try:
+                    has_content = any(
+                        sub.is_dir() and _TITLE_ID_RE.match(sub.name)
+                        for sub in entry.iterdir()
+                    )
+                except OSError:
+                    continue
+                if has_content:
                     return entry.name.upper()
         except OSError:
             continue

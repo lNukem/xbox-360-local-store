@@ -132,8 +132,15 @@ def test_find_title_id(tmp_path):
 def test_find_title_id_nested_content_layout(tmp_path):
     """Консольная структура Content/0000000000000000/<TitleID> тоже находится."""
     nested = tmp_path / "Content" / "0000000000000000" / "4e4d07fc"
-    nested.mkdir(parents=True)
+    (nested / "00007000").mkdir(parents=True)
     assert find_title_id(tmp_path) == "4E4D07FC"
+
+
+def test_find_title_id_content_folders_are_not_title_id(tmp_path):
+    """Игра «папкой» без папки TitleID: 00007000 и т.п. — не TitleID."""
+    for content_dir in ("00000002", "00007000", "000B0000"):
+        (tmp_path / content_dir / "data").mkdir(parents=True)
+    assert find_title_id(tmp_path) is None
 
 
 def test_load_local_metadata_title_id(tmp_path):
