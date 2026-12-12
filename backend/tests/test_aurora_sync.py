@@ -143,6 +143,18 @@ def test_find_title_id_content_folders_are_not_title_id(tmp_path):
     assert find_title_id(tmp_path) is None
 
 
+def test_find_title_id_from_stfs_header(tmp_path):
+    """Игра «папкой»: TitleID читается из заголовка GOD-контейнера."""
+    header = bytearray(0x364)
+    header[0:4] = b"CON "
+    header[0x360:0x364] = (0x5454085D).to_bytes(4, "big")
+    god_dir = tmp_path / "00007000"
+    god_dir.mkdir()
+    (god_dir / "AC8512158A33FFBRUS1C").write_bytes(bytes(header))
+    (god_dir / "junk.txt").write_bytes(b"junk")  # не контейнер — игнор
+    assert find_title_id(tmp_path) == "5454085D"
+
+
 def test_load_local_metadata_title_id(tmp_path):
     from backend.services.metadata_service import MetadataService
     (tmp_path / "game.yml").write_text(

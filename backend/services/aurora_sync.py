@@ -51,6 +51,10 @@ MAX_SCREENSHOTS = 20  # в .asset всего 20 слотов под скринш
 
 _TITLE_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
 
+# STFS-контейнер (GOD): магия и смещение TitleID (big-endian) в заголовке
+_STFS_MAGICS = (b"CON ", b"LIVE", b"PIRS")
+_STFS_TITLE_ID_OFFSET = 0x360
+
 # Жанры, которые понимает импорт Aurora (фиксированный английский список)
 _AURORA_GENRES = (
     "Action & Adventure", "Card & Board", "Classics", "Family", "Fighting",
@@ -87,6 +91,19 @@ class AuroraSyncError(Exception):
         self.code = code
 
 
+def _title_id_from_stfs(path: Path) -> str | None:
+    """TitleID из заголовка STFS-контейнера (файл GOD-игры)."""
+    try:
+        with path.open("rb") as fh:
+            header = fh.read(_STFS_TITLE_ID_OFFSET + 4)
+    except OSError:
+        return None
+    if len(header) < _STFS_TITLE_ID_OFFSET + 4 or header[:4] not in _STFS_MAGICS:
+        return None
+    title_id = int.from_bytes(header[_STFS_TITLE_ID_OFFSET:], "big")
+    return f"{title_id:08X}" if title_id else None
+
+
 def find_title_id(game_dir: Path) -> str | None:
     """TitleID игры — hex-подпапка вида 41560817 внутри папки игры.
 
@@ -96,24 +113,39 @@ def find_title_id(game_dir: Path) -> str | None:
     Папка-кандидат должна сама содержать hex-подпапку контента
     (00007000 и т.п.) — иначе игры «папкой» без папки TitleID
     (Injustice/00007000/...) ошибочно давали бы TitleID=00000002.
+    Запасной вариант для таких игр: TitleID читается из заголовка
+    STFS-контейнера внутри папок контента.
     """
     candidates = [game_dir, game_dir / "Content" / "0000000000000000"]
     for base in candidates:
         try:
-            for entry in base.iterdir():
-                if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
-                    continue
-                try:
-                    has_content = any(
-                        sub.is_dir() and _TITLE_ID_RE.match(sub.name)
-                        for sub in entry.iterdir()
-                    )
-                except OSError:
-                    continue
-                if has_content:
-                    return entry.name.upper()
+            entries = list(base.iterdir())
         except OSError:
             continue
+        for entry in entries:
+            if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
+                continue
+            try:
+                has_content = any(
+                    sub.is_dir() and _TITLE_ID_RE.match(sub.name)
+                    for sub in entry.iterdir()
+                )
+            except OSError:
+                continue
+            if has_content:
+                return entry.name.upper()
+        # Запасной путь: игра «папкой» — читаем заголовок GOD-контейнера
+        for entry in entries:
+            if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
+                continue
+            try:
+                files = sorted(p for p in entry.iterdir() if p.is_file())
+            except OSError:
+                continue
+            for file in files:
+                title_id = _title_id_from_stfs(file)
+                if title_id is not None:
+                    return title_id
     return None
 
 
