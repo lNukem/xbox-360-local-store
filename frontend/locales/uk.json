@@ -75,6 +75,7 @@
   "sync_assets": "Надіслати арти в Aurora",
   "sync_assets_running": "Синхронізація…",
   "sync_assets_done": "Арти та метадані надіслано в Aurora",
+  "sync_assets_dlc": "Встановлено DLC: {count}",
   "sync_assets_failed": "Помилка синхронізації з Aurora: {e}",
   "sync_assets_import_hint": "Метадані (назва, опис) готові. В Aurora: Start → Налаштування → Assets → Import",
   "boxart_preview": "Перегляд обкладинки",

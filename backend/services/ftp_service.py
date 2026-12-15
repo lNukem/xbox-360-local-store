@@ -173,14 +173,30 @@ class FTPService:
     # Операции (синхронно)
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _collect_local_files(
+        local_path: Path, exclude_top: set[str] | None = None
+    ) -> list[Path]:
+        """Файлы папки для загрузки; exclude_top — имена папок 1-го уровня,
+        которые пропускаются (например, DLC-паки уезжают в своё место)."""
+        files = [f for f in local_path.rglob("*") if f.is_file()]
+        if exclude_top:
+            files = [
+                f
+                for f in files
+                if f.relative_to(local_path).parts[0] not in exclude_top
+            ]
+        return files
+
     def _upload_folder_sync(
         self,
         local_path: Path,
         remote_path: str,
         progress_cb: ProgressCallback | None,
+        exclude_top: set[str] | None = None,
     ) -> None:
         # Заранее считаем общий размер для прогресса
-        files = [f for f in local_path.rglob("*") if f.is_file()]
+        files = self._collect_local_files(local_path, exclude_top)
         total = sum(f.stat().st_size for f in files)
         sent = 0
 
@@ -474,15 +490,19 @@ class FTPService:
         local_path: str | Path,
         remote_path: str,
         progress_cb: ProgressCallback | None = None,
+        exclude_top: set[str] | None = None,
     ) -> None:
-        """Рекурсивно загружает локальную папку на консоль."""
+        """Рекурсивно загружает локальную папку на консоль.
+
+        exclude_top — имена папок первого уровня, которые не заливаются.
+        """
         local = Path(local_path)
         if not local.is_dir():
             raise FTPError(tr("local_folder_not_found", path=local))
         remote_path = self._normalize(remote_path)
         logger.info("Загрузка %s -> %s", local, remote_path)
         await asyncio.to_thread(
-            self._upload_folder_sync, local, remote_path, progress_cb
+            self._upload_folder_sync, local, remote_path, progress_cb, exclude_top
         )
 
     async def download_folder(

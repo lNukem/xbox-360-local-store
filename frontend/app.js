@@ -774,6 +774,7 @@ async function syncAssets(path, btn) {
   try {
     const result = await api(`/console/games/${encodeURIComponent(path)}/sync-assets`, { method: "POST" });
     showToast(t("sync_assets_done"), "success", 8000);
+    if (result.dlc) showToast(t("sync_assets_dlc", { count: result.dlc }), "success", 8000);
     if (result.import_required) showToast(t("sync_assets_import_hint"), "info", 12000);
   } catch (err) {
     showToast(t("sync_assets_failed", { e: err.message }), "error", 10000);

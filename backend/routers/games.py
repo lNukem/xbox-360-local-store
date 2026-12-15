@@ -34,6 +34,11 @@ from ..services.aurora_sync import (
     find_title_id,
 )
 from ..services.converter_service import ConverterError, ConverterService
+from ..services.dlc_service import (
+    DlcFile,
+    find_content_payloads,
+    payload_top_dirs,
+)
 from ..services.ftp_service import FTPError, FTPService
 from ..services.game_service import GameService
 from ..services.i18n import tr
@@ -194,6 +199,16 @@ async def _run_install(task_id: str, game: Game, settings: Settings) -> None:
         else:
             source, remote_name = Path(game.path), Path(game.path).name
 
+        # DLC/TU-паки лежат в папке игры библиотеки (для ISO — рядом с
+        # исходником, во временном GOD-каталоге их нет); в папку игры на
+        # консоли они не заливаются — у каждого файла своё место по TitleID.
+        payloads = find_content_payloads(Path(game.path))
+        exclude = (
+            payload_top_dirs(Path(game.path), payloads)
+            if source == Path(game.path)
+            else None
+        )
+
         remote_path = posixpath.join(settings.console_games_path, remote_name)
         tasks.update(task_id, TaskStatus.UPLOADING, upload_base, tr("task_uploading"))
         await _ftp(settings).upload_folder(
@@ -204,11 +219,19 @@ async def _run_install(task_id: str, game: Game, settings: Settings) -> None:
                 upload_base + (sent * upload_span // total) if total else upload_base,
                 tr("task_upload_progress", sent=_human(sent), total=_human(total)),
             ),
+            exclude_top=exclude,
         )
+        if payloads:
+            tasks.update(task_id, TaskStatus.UPLOADING, 100,
+                         tr("task_dlc_installing", count=len(payloads)))
+        dlc_count = await _install_payloads(settings, payloads, game.name)
         tasks.update(task_id, TaskStatus.UPLOADING, 100, tr("task_aurora_sync"))
         _remember_install(settings, remote_name, game, source)
         await _sync_aurora(task_id, source, game, settings)
-        tasks.update(task_id, TaskStatus.DONE, 100, tr("task_done"))
+        done_message = (
+            tr("task_done_dlc", count=dlc_count) if dlc_count else tr("task_done")
+        )
+        tasks.update(task_id, TaskStatus.DONE, 100, done_message)
         logger.info("Игра %r установлена на консоль", game.name)
     except (ConverterError, FTPError) as exc:
         logger.error("Установка %r не удалась: %s", game.name, exc)
@@ -237,6 +260,39 @@ def _remember_install(
         or (game.metadata.title_id if game.metadata else None),
     }
     _write_install_map(settings, mapping)
+
+
+async def _install_payloads(
+    settings: Settings, payloads: list[DlcFile], game_name: str
+) -> int:
+    """Заливает DLC/TU в консольное хранилище контента.
+
+    Путь каждого файла строится по настоящим TitleID и типу контента из
+    его STFS-заголовка (console_games_path — это Content/0000000000000000).
+    Ошибки отдельных файлов не рушат установку игры.
+    """
+    installed = 0
+    ftp = _ftp(settings)
+    for payload in payloads:
+        remote = posixpath.join(
+            settings.console_games_path,
+            payload.title_id,
+            payload.content_type,
+            payload.path.name,
+        )
+        try:
+            await ftp.upload_file(payload.path, remote)
+            installed += 1
+        except FTPError as exc:
+            logger.warning(
+                "DLC %s для %r не залит: %s", payload.path.name, game_name, exc
+            )
+    if payloads:
+        logger.info(
+            "Для %r установлено DLC/TU: %d из %d",
+            game_name, installed, len(payloads),
+        )
+    return installed
 
 
 def _largest_iso(game_dir: Path) -> Path:
@@ -524,7 +580,23 @@ async def sync_console_game_assets(name: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except FTPError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"status": "ok", **result}
+
+    # Ремонт DLC/TU: доустанавливаем в правильное место (по TitleID из
+    # заголовков) и чистим старые копии, которые раньше заливались
+    # внутрь папки игры, где консоль их не видит.
+    library_dir = Path(match.path)
+    payloads = find_content_payloads(library_dir)
+    dlc_count = await _install_payloads(settings, payloads, match.name)
+    if dlc_count:
+        ftp = _ftp(settings)
+        for top in payload_top_dirs(library_dir, payloads):
+            misplaced = posixpath.join(settings.console_games_path, name, top)
+            try:
+                await ftp.delete_folder(misplaced)
+                logger.info("Удалена неправильно лежащая копия: %s", misplaced)
+            except FTPError:
+                pass  # на консоли такой папки нет — и не надо
+    return {"status": "ok", "dlc": dlc_count, **result}
 
 
 # --------------------------------------------------------------------- #

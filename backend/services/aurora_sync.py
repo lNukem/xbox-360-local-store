@@ -29,6 +29,7 @@ from pathlib import Path
 
 from ..models import GameMetadata
 from . import aurora_asset
+from .dlc_service import read_stfs_header
 from .ftp_service import FTPService
 from .i18n import tr
 from .metadata_service import (
@@ -52,9 +53,8 @@ MAX_SCREENSHOTS = 20  # в .asset всего 20 слотов под скринш
 
 _TITLE_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
 
-# STFS-контейнер (GOD): магия и смещение TitleID (big-endian) в заголовке
-_STFS_MAGICS = (b"CON ", b"LIVE", b"PIRS")
-_STFS_TITLE_ID_OFFSET = 0x360
+# Папки с типами доп. контента: DLC, Title Update и плейсхолдер сцен-релизов
+_DLC_TYPE_FOLDERS = frozenset({"00000002", "000B0000", "FFFFFFFF"})
 
 # XEX2 (распакованная игра): TitleID в execution info опциональных заголовков;
 # раскладка заголовков варьируется, поэтому ищем сигнатуру записи сканированием
@@ -100,15 +100,8 @@ class AuroraSyncError(Exception):
 
 def _title_id_from_stfs(path: Path) -> str | None:
     """TitleID из заголовка STFS-контейнера (файл GOD-игры)."""
-    try:
-        with path.open("rb") as fh:
-            header = fh.read(_STFS_TITLE_ID_OFFSET + 4)
-    except OSError:
-        return None
-    if len(header) < _STFS_TITLE_ID_OFFSET + 4 or header[:4] not in _STFS_MAGICS:
-        return None
-    title_id = int.from_bytes(header[_STFS_TITLE_ID_OFFSET:], "big")
-    return f"{title_id:08X}" if title_id else None
+    info = read_stfs_header(path)
+    return info[1] if info else None
 
 
 def _title_id_from_xex(path: Path) -> str | None:
@@ -133,6 +126,20 @@ def _title_id_from_xex(path: Path) -> str | None:
     return None
 
 
+def _dlc_container_title_id(entry: Path) -> str | None:
+    """TitleID из STFS-заголовков внутри контейнера доп. контента.
+
+    Раздачи кладут DLC-паки в папки с плейсхолдерами (FFED2000/FFFFFFFF),
+    поэтому имени папки доверять нельзя — TitleID читается из файлов.
+    """
+    for file in sorted(entry.rglob("*")):
+        if file.is_file():
+            title_id = _title_id_from_stfs(file)
+            if title_id is not None:
+                return title_id
+    return None
+
+
 def find_title_id(game_dir: Path) -> str | None:
     """TitleID игры — hex-подпапка вида 41560817 внутри папки игры.
 
@@ -142,10 +149,18 @@ def find_title_id(game_dir: Path) -> str | None:
     Папка-кандидат должна сама содержать hex-подпапку контента
     (00007000 и т.п.) — иначе игры «папкой» без папки TitleID
     (Injustice/00007000/...) ошибочно давали бы TitleID=00000002.
-    Запасные варианты для таких игр: TitleID читается из заголовка
-    STFS-контейнера (GOD) или из default.xex (распакованная игра).
+    Если все подпапки кандидата — типы доп. контента (00000002, 000B0000,
+    FFFFFFFF), это DLC/TU-пак, а не игра: имя папки может быть
+    плейсхолдером, TitleID читается из STFS-заголовков файлов внутри.
+    Запасные варианты: заголовок STFS-контейнера (GOD) или default.xex.
     """
-    candidates = [game_dir, game_dir / "Content" / "0000000000000000"]
+    candidates = [game_dir]
+    try:
+        for entry in game_dir.iterdir():
+            if entry.is_dir() and entry.name.lower() == "content":
+                candidates.append(entry / "0000000000000000")
+    except OSError:
+        pass
     for base in candidates:
         try:
             entries = list(base.iterdir())
@@ -155,14 +170,21 @@ def find_title_id(game_dir: Path) -> str | None:
             if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
                 continue
             try:
-                has_content = any(
-                    sub.is_dir() and _TITLE_ID_RE.match(sub.name)
+                sub_folders = {
+                    sub.name.upper()
                     for sub in entry.iterdir()
-                )
+                    if sub.is_dir() and _TITLE_ID_RE.match(sub.name)
+                }
             except OSError:
                 continue
-            if has_content:
-                return entry.name.upper()
+            if not sub_folders:
+                continue
+            if sub_folders <= _DLC_TYPE_FOLDERS:
+                title_id = _dlc_container_title_id(entry)
+                if title_id is not None:
+                    return title_id
+                continue  # плейсхолдер без читаемых заголовков — пропускаем
+            return entry.name.upper()
         # Запасной путь: игра «папкой» — читаем заголовок GOD-контейнера
         for entry in entries:
             if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):

@@ -18,6 +18,8 @@
   "task_aurora_sync": "正在与 Aurora 同步",
   "task_aurora_wait": "等待 Aurora 扫描（请在 Aurora 中重新扫描）",
   "task_done": "完成",
+  "task_dlc_installing": "正在安装 DLC（{count}）",
+  "task_done_dlc": "完成（+{count} 个 DLC）",
   "task_error": "错误",
   "task_deleting": "正在从主机删除",
   "task_deleted": "已删除",
