@@ -102,14 +102,3 @@ def find_content_payloads(game_dir: Path) -> list[DlcFile]:
             if content_type in DLC_CONTENT_TYPES:
                 payloads.append(DlcFile(file, title_id, content_type))
     return payloads
-
-
-def payload_top_dirs(game_dir: Path, payloads: list[DlcFile]) -> set[str]:
-    """Имена папок первого уровня с DLC — их не надо заливать в папку игры."""
-    tops: set[str] = set()
-    for payload in payloads:
-        try:
-            tops.add(payload.path.relative_to(game_dir).parts[0])
-        except ValueError:
-            continue
-    return tops

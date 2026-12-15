@@ -6,7 +6,6 @@ import pytest
 from backend.services.dlc_service import (
     DlcFile,
     find_content_payloads,
-    payload_top_dirs,
     read_stfs_header,
 )
 from backend.services.aurora_sync import find_title_id
@@ -42,7 +41,6 @@ def test_find_payloads_horizon_dump(tmp_path):
     assert payloads == [
         DlcFile(dump / "15E7D80C51B8AEFA", "5451086D", "00000002")
     ]
-    assert payload_top_dirs(tmp_path, payloads) == {"content"}
 
 
 def test_find_payloads_bare_and_loose_dirs(tmp_path):
@@ -55,7 +53,6 @@ def test_find_payloads_bare_and_loose_dirs(tmp_path):
     (tu / "file2").write_bytes(_stfs(content_type=0x000B0000))
     payloads = find_content_payloads(tmp_path)
     assert {p.content_type for p in payloads} == {"00000002", "000B0000"}
-    assert payload_top_dirs(tmp_path, payloads) == {"00000002", "DLC"}
 
 
 def test_find_payloads_ignores_game_content(tmp_path):
@@ -93,16 +90,25 @@ def test_find_title_id_xbla_still_works(tmp_path):
     assert find_title_id(tmp_path) == "58411202"
 
 
-def test_collect_local_files_exclude_top(tmp_path):
+def test_collect_local_files_exclude(tmp_path):
+    """Исключение пофайловое: игра в content-дереве рядом с DLC не страдает."""
     from backend.services.ftp_service import FTPService
-    (tmp_path / "game" / "00007000").mkdir(parents=True)
-    (tmp_path / "game" / "00007000" / "f1").write_bytes(b"x")
-    (tmp_path / "content" / "0000000000000000").mkdir(parents=True)
-    (tmp_path / "content" / "0000000000000000" / "f2").write_bytes(b"x")
-    (tmp_path / "readme.txt").write_bytes(b"x")
-    files = FTPService._collect_local_files(tmp_path, {"content"})
+    game_file = tmp_path / "content" / "0000000000000000" / "545107FC" / "00007000" / "game"
+    game_file.parent.mkdir(parents=True)
+    game_file.write_bytes(b"x")
+    dlc_file = tmp_path / "content" / "0000000000000000" / "545107FC" / "00000002" / "dlc"
+    dlc_file.parent.mkdir(parents=True)
+    dlc_file.write_bytes(b"x")
+    readme = tmp_path / "readme.txt"
+    readme.write_bytes(b"x")
+    files = FTPService._collect_local_files(
+        tmp_path, {dlc_file.relative_to(tmp_path)}
+    )
     rel = {f.relative_to(tmp_path).as_posix() for f in files}
-    assert rel == {"game/00007000/f1", "readme.txt"}
+    assert rel == {
+        "content/0000000000000000/545107FC/00007000/game",
+        "readme.txt",
+    }
     all_files = FTPService._collect_local_files(tmp_path)
     assert len(all_files) == 3
 

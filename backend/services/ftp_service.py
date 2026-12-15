@@ -175,16 +175,15 @@ class FTPService:
 
     @staticmethod
     def _collect_local_files(
-        local_path: Path, exclude_top: set[str] | None = None
+        local_path: Path, exclude: set[Path] | None = None
     ) -> list[Path]:
-        """Файлы папки для загрузки; exclude_top — имена папок 1-го уровня,
-        которые пропускаются (например, DLC-паки уезжают в своё место)."""
+        """Файлы папки для загрузки; exclude — относительные пути файлов,
+        которые пропускаются (DLC уезжают в своё место по TitleID, а папка
+        может содержать и саму игру — исключать целиком её нельзя)."""
         files = [f for f in local_path.rglob("*") if f.is_file()]
-        if exclude_top:
+        if exclude:
             files = [
-                f
-                for f in files
-                if f.relative_to(local_path).parts[0] not in exclude_top
+                f for f in files if f.relative_to(local_path) not in exclude
             ]
         return files
 
@@ -193,10 +192,10 @@ class FTPService:
         local_path: Path,
         remote_path: str,
         progress_cb: ProgressCallback | None,
-        exclude_top: set[str] | None = None,
+        exclude: set[Path] | None = None,
     ) -> None:
         # Заранее считаем общий размер для прогресса
-        files = self._collect_local_files(local_path, exclude_top)
+        files = self._collect_local_files(local_path, exclude)
         total = sum(f.stat().st_size for f in files)
         sent = 0
 
@@ -290,6 +289,29 @@ class FTPService:
             else:
                 self._remove_with_retry(ftp, full, is_dir=False)
         self._remove_with_retry(ftp, path, is_dir=True)
+
+    def _delete_file_sync(self, remote_path: str) -> None:
+        with _OPERATION_LOCK:
+            ftp = self._connect()
+            try:
+                self._remove_with_retry(ftp, remote_path, is_dir=False)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+
+    def _remove_dir_sync(self, remote_path: str) -> None:
+        """RMD пустой папки; на непустой консоль ответит ошибкой."""
+        with _OPERATION_LOCK:
+            ftp = self._connect()
+            try:
+                self._remove_with_retry(ftp, remote_path, is_dir=True)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
 
     @staticmethod
     def _remove_with_retry(ftp: ftplib.FTP, path: str, is_dir: bool) -> None:
@@ -490,11 +512,11 @@ class FTPService:
         local_path: str | Path,
         remote_path: str,
         progress_cb: ProgressCallback | None = None,
-        exclude_top: set[str] | None = None,
+        exclude: set[Path] | None = None,
     ) -> None:
         """Рекурсивно загружает локальную папку на консоль.
 
-        exclude_top — имена папок первого уровня, которые не заливаются.
+        exclude — пути файлов (относительно local_path), которые не заливаются.
         """
         local = Path(local_path)
         if not local.is_dir():
@@ -502,7 +524,7 @@ class FTPService:
         remote_path = self._normalize(remote_path)
         logger.info("Загрузка %s -> %s", local, remote_path)
         await asyncio.to_thread(
-            self._upload_folder_sync, local, remote_path, progress_cb, exclude_top
+            self._upload_folder_sync, local, remote_path, progress_cb, exclude
         )
 
     async def download_folder(
@@ -524,6 +546,16 @@ class FTPService:
         remote_path = self._normalize(remote_path)
         logger.info("Удаление с консоли: %s", remote_path)
         await asyncio.to_thread(self._delete_folder_sync, remote_path)
+
+    async def delete_file(self, remote_path: str) -> None:
+        """Удаляет один файл на консоли."""
+        remote_path = self._normalize(remote_path)
+        await asyncio.to_thread(self._delete_file_sync, remote_path)
+
+    async def remove_dir(self, remote_path: str) -> None:
+        """Удаляет пустую папку на консоли (RMD)."""
+        remote_path = self._normalize(remote_path)
+        await asyncio.to_thread(self._remove_dir_sync, remote_path)
 
     async def list_games(self, remote_path: str) -> list[tuple[str, str, int]]:
         """Список установленных игр: [(отображаемое имя, имя папки, размер)]."""
