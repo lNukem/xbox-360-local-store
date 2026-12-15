@@ -23,6 +23,7 @@ import logging
 import posixpath
 import re
 import sqlite3
+import struct
 import tempfile
 from pathlib import Path
 
@@ -54,6 +55,12 @@ _TITLE_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
 # STFS-контейнер (GOD): магия и смещение TitleID (big-endian) в заголовке
 _STFS_MAGICS = (b"CON ", b"LIVE", b"PIRS")
 _STFS_TITLE_ID_OFFSET = 0x360
+
+# XEX2 (распакованная игра): TitleID в execution info опциональных заголовков;
+# раскладка заголовков варьируется, поэтому ищем сигнатуру записи сканированием
+_XEX_MAGIC = b"XEX2"
+_XEX_EXEC_INFO_ID = b"\x00\x04\x00\x06"
+_XEX_HEADER_SCAN = 0x5000
 
 # Жанры, которые понимает импорт Aurora (фиксированный английский список)
 _AURORA_GENRES = (
@@ -104,6 +111,28 @@ def _title_id_from_stfs(path: Path) -> str | None:
     return f"{title_id:08X}" if title_id else None
 
 
+def _title_id_from_xex(path: Path) -> str | None:
+    """TitleID из заголовка default.xex (запись execution info)."""
+    try:
+        with path.open("rb") as fh:
+            header = fh.read(_XEX_HEADER_SCAN)
+    except OSError:
+        return None
+    if len(header) < 0x24 or header[:4] != _XEX_MAGIC:
+        return None
+    pos = header.find(_XEX_EXEC_INFO_ID)
+    while pos != -1:
+        offset = int.from_bytes(header[pos + 4:pos + 8], "big")
+        if 0 <= offset <= len(header) - 16:
+            media_id, _version, _base, title_id = struct.unpack(
+                ">IIII", header[offset:offset + 16]
+            )
+            if media_id and title_id:
+                return f"{title_id:08X}"
+        pos = header.find(_XEX_EXEC_INFO_ID, pos + 1)
+    return None
+
+
 def find_title_id(game_dir: Path) -> str | None:
     """TitleID игры — hex-подпапка вида 41560817 внутри папки игры.
 
@@ -113,8 +142,8 @@ def find_title_id(game_dir: Path) -> str | None:
     Папка-кандидат должна сама содержать hex-подпапку контента
     (00007000 и т.п.) — иначе игры «папкой» без папки TitleID
     (Injustice/00007000/...) ошибочно давали бы TitleID=00000002.
-    Запасной вариант для таких игр: TitleID читается из заголовка
-    STFS-контейнера внутри папок контента.
+    Запасные варианты для таких игр: TitleID читается из заголовка
+    STFS-контейнера (GOD) или из default.xex (распакованная игра).
     """
     candidates = [game_dir, game_dir / "Content" / "0000000000000000"]
     for base in candidates:
@@ -146,6 +175,15 @@ def find_title_id(game_dir: Path) -> str | None:
                 title_id = _title_id_from_stfs(file)
                 if title_id is not None:
                     return title_id
+    # Запасной путь: распакованная XEX-игра — TitleID из default.xex в корне
+    try:
+        for entry in sorted(game_dir.iterdir()):
+            if entry.is_file() and entry.suffix.lower() == ".xex":
+                title_id = _title_id_from_xex(entry)
+                if title_id is not None:
+                    return title_id
+    except OSError:
+        pass
     return None
 
 

@@ -155,6 +155,20 @@ def test_find_title_id_from_stfs_header(tmp_path):
     assert find_title_id(tmp_path) == "5454085D"
 
 
+def test_find_title_id_from_xex(tmp_path):
+    """Распакованная XEX-игра: TitleID из execution info в default.xex."""
+    import struct
+    header = bytearray(0x200)
+    header[0:4] = b"XEX2"
+    header[0x40:0x44] = b"\x00\x04\x00\x06"      # id записи execution info
+    header[0x44:0x48] = (0x80).to_bytes(4, "big")  # смещение записи
+    header[0x80:0x90] = struct.pack(
+        ">IIII", 0x24367742, 0, 0, 0x545107D1
+    )
+    (tmp_path / "default.xex").write_bytes(bytes(header))
+    assert find_title_id(tmp_path) == "545107D1"
+
+
 def test_load_local_metadata_title_id(tmp_path):
     from backend.services.metadata_service import MetadataService
     (tmp_path / "game.yml").write_text(
