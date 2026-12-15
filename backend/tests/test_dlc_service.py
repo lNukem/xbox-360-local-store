@@ -66,6 +66,18 @@ def test_find_payloads_ignores_game_content(tmp_path):
     assert find_content_payloads(tmp_path) == []
 
 
+def test_find_payloads_nested_in_title_id(tmp_path):
+    """Консольный дамп <TitleID>/{00007000 + 00000002}: DLC подхватываются."""
+    god = tmp_path / "434307D4" / "00007000"
+    god.mkdir(parents=True)
+    (god / "game").write_bytes(_stfs(content_type=0x00007000, title_id=0x434307D4))
+    dlc = tmp_path / "434307D4" / "00000002"
+    dlc.mkdir(parents=True)
+    (dlc / "addon").write_bytes(_stfs(content_type=2, title_id=0x434307D4))
+    payloads = find_content_payloads(tmp_path)
+    assert payloads == [DlcFile(dlc / "addon", "434307D4", "00000002")]
+
+
 def test_find_title_id_dlc_container_placeholder(tmp_path):
     """DLC-пак с плейсхолдером FFED2000: TitleID берётся из заголовков."""
     dump = tmp_path / "Content" / "0000000000000000" / "FFED2000" / "FFFFFFFF"

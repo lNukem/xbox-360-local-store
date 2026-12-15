@@ -5,7 +5,9 @@
   Horizon; имена папок TitleID/тип при этом могут быть мусорными
   (сцен-релизы любят плейсхолдер FFED2000/FFFFFFFF);
 - ``00000002/`` или ``000B0000/`` в корне папки игры;
-- ``DLC/`` / ``TU/`` в корне папки игры — россыпь STFS-файлов.
+- ``DLC/`` / ``TU/`` в корне папки игры — россыпь STFS-файлов;
+- ``<TitleID>/00000002/`` рядом с ``<TitleID>/00007000/`` — консольный
+  дамп «игра + доп. контент» в общей папке TitleID.
 
 Консоль ищет контент строго по пути
 ``Content/0000000000000000/<TitleID>/<тип контента>/<файл>``, поэтому
@@ -32,6 +34,9 @@ DLC_CONTENT_TYPES = frozenset({"00000002", "000B0000"})
 # Имена папок, в которых раздачи несут доп. контент (корень папки игры)
 _HEX8_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
 _LOOSE_PAYLOAD_DIR_RE = re.compile(r"(?i)^(dlc|tu|title[ _-]?updates?)$")
+
+# Подпапки TitleID, которые точно не являются самой игрой
+_NON_GAME_TYPES = DLC_CONTENT_TYPES | {"FFFFFFFF"}
 
 
 @dataclass(frozen=True)
@@ -69,9 +74,9 @@ def read_stfs_header(path: Path) -> tuple[str, str] | None:
 def _payload_dirs(game_dir: Path) -> list[Path]:
     """Папки-кандидаты с доп. контентом (только первый уровень игры).
 
-    Ограничение первым уровнем намеренно: XBLA-игра в виде
-    ``<игра>/<TitleID>/00000002/`` не должна попасть в список —
-    её 00000002 лежит на втором уровне и является самой игрой.
+    Папка TitleID с доп. контентом учитывается, только если рядом в ней
+    лежит и сама игра (00007000 и т.п.): иначе ``<игра>/<TitleID>/00000002/``
+    — это XBLA-игра, а не DLC, и трогать её нельзя.
     """
     try:
         entries = [e for e in game_dir.iterdir() if e.is_dir()]
@@ -85,6 +90,21 @@ def _payload_dirs(game_dir: Path) -> list[Path]:
             dirs.append(entry)  # голые 00000002 / 000B0000
         elif _LOOSE_PAYLOAD_DIR_RE.match(entry.name):
             dirs.append(entry)  # DLC/ TU/ "Title Update"/
+        elif _HEX8_RE.match(entry.name):
+            # Консольный дамп <TitleID>/<тип>: доп. контент — только
+            # при наличии соседней папки игры (иначе это XBLA)
+            try:
+                subs = [
+                    s for s in entry.iterdir()
+                    if s.is_dir() and _HEX8_RE.match(s.name)
+                ]
+            except OSError:
+                continue
+            sub_names = {s.name.upper() for s in subs}
+            if sub_names - _NON_GAME_TYPES:
+                dirs.extend(
+                    s for s in subs if s.name.upper() in DLC_CONTENT_TYPES
+                )
     return dirs
 
 
