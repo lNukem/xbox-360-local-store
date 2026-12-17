@@ -501,7 +501,12 @@ class FTPService:
                 except Exception:  # noqa: BLE001
                     ftp.close()
 
-    def _upload_file_sync(self, local_path: Path, remote_path: str) -> None:
+    def _upload_file_sync(
+        self,
+        local_path: Path,
+        remote_path: str,
+        progress_cb: Callable[[int], None] | None = None,
+    ) -> None:
         remote_path = self._normalize(remote_path)
         remote_dir = posixpath.dirname(remote_path)
         with _OPERATION_LOCK:
@@ -509,8 +514,17 @@ class FTPService:
             try:
                 self._mkdirs(ftp, remote_dir)
                 ftp.cwd("/" + remote_dir.strip("/"))
+                sent = 0
                 with open(local_path, "rb") as fh:
-                    ftp.storbinary(f"STOR {posixpath.basename(remote_path)}", fh)
+                    def _on_block(block: bytes, sent_ref=[sent]) -> None:
+                        sent_ref[0] += len(block)
+                        if progress_cb:
+                            progress_cb(sent_ref[0])
+
+                    ftp.storbinary(
+                        f"STOR {posixpath.basename(remote_path)}", fh,
+                        callback=_on_block,
+                    )
             finally:
                 try:
                     ftp.quit()
@@ -595,10 +609,18 @@ class FTPService:
             self._download_file_sync, remote_path, Path(local_path)
         )
 
-    async def upload_file(self, local_path: str | Path, remote_path: str) -> None:
-        """Загружает один файл на консоль (каталоги создаются)."""
+    async def upload_file(
+        self,
+        local_path: str | Path,
+        remote_path: str,
+        progress_cb: Callable[[int], None] | None = None,
+    ) -> None:
+        """Загружает один файл на консоль (каталоги создаются).
+
+        progress_cb — колбэк с числом отправленных байт этого файла.
+        """
         await asyncio.to_thread(
-            self._upload_file_sync, Path(local_path), remote_path
+            self._upload_file_sync, Path(local_path), remote_path, progress_cb
         )
 
     async def list_dir(self, remote_path: str) -> list[tuple[str, bool, int]]:

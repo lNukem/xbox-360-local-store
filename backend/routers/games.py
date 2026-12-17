@@ -261,7 +261,12 @@ def _remember_install(
 
 
 async def _install_payloads(
-    settings: Settings, payloads: list[DlcFile], game_name: str
+    settings: Settings,
+    payloads: list[DlcFile],
+    game_name: str,
+    task_id: str | None = None,
+    progress_base: int = 0,
+    progress_span: int = 0,
 ) -> list[DlcFile]:
     """Заливает DLC/TU в консольное хранилище контента.
 
@@ -269,9 +274,13 @@ async def _install_payloads(
     его STFS-заголовка (console_games_path — это Content/0000000000000000).
     Ошибки отдельных файлов не рушат установку игры.
     Возвращает список успешно залитых файлов.
+    При переданном task_id обновляет прогресс загрузки DLC по байтам.
     """
     installed: list[DlcFile] = []
     ftp = _ftp(settings)
+    total = sum(p.path.stat().st_size for p in payloads) or 1
+    sent_base = 0
+
     for payload in payloads:
         remote = posixpath.join(
             settings.console_games_path,
@@ -279,13 +288,25 @@ async def _install_payloads(
             payload.content_type,
             payload.path.name,
         )
+
+        def _progress(sent_in_file: int, _base: int = sent_base) -> None:
+            if task_id is None:
+                return
+            sent = _base + sent_in_file
+            tasks.update(
+                task_id, TaskStatus.UPLOADING,
+                progress_base + sent * progress_span // total,
+                tr("task_upload_progress", sent=_human(sent), total=_human(total)),
+            )
+
         try:
-            await ftp.upload_file(payload.path, remote)
+            await ftp.upload_file(payload.path, remote, _progress)
             installed.append(payload)
         except FTPError as exc:
             logger.warning(
                 "DLC %s для %r не залит: %s", payload.path.name, game_name, exc
             )
+        sent_base += payload.path.stat().st_size
     if payloads:
         logger.info(
             "Для %r установлено DLC/TU: %d из %d",
@@ -548,11 +569,14 @@ async def _run_delete(task_id: str, name: str, settings: Settings) -> None:
         tasks.update(task_id, TaskStatus.ERROR, error=str(exc), message=tr("task_error"))
 
 
-@router.post("/console/games/{name}/sync-assets")
-async def sync_console_game_assets(name: str) -> dict:
-    """Заливает арты и метаданные из библиотеки в Aurora (GameData + content.db).
+@router.post(
+    "/console/games/{name}/sync-assets", response_model=TaskInfo, status_code=202
+)
+async def sync_console_game_assets(name: str) -> TaskInfo:
+    """Заливает арты, метаданные и DLC из библиотеки в Aurora (фоном).
 
     Игра должна быть найдена в библиотеке сервера и просканирована Aurora.
+    Прогресс — через /api/tasks/{id}.
     """
     settings = load_settings()
     service = _game_service_instance(settings)
@@ -568,44 +592,78 @@ async def sync_console_game_assets(name: str) -> dict:
             status_code=404,
             detail=tr("console_game_not_in_library"),
         )
-    sync = AuroraSyncService(_ftp(settings), settings.aurora_data_path)
+    task = tasks.create(kind="sync", game_name=match.name)
+    asyncio.create_task(_run_sync_assets(task.id, name, match, settings))
+    return task
+
+
+async def _run_sync_assets(
+    task_id: str, name: str, match: Game, settings: Settings
+) -> None:
+    """Синхронизация в фоне: арты/метаданные Aurora, затем DLC с прогрессом,
+    затем чистка старых копий DLC внутри папки игры на консоли."""
     try:
+        tasks.update(task_id, TaskStatus.UPLOADING, 5, tr("task_aurora_sync"))
+        sync = AuroraSyncService(_ftp(settings), settings.aurora_data_path)
         result = await sync.sync(
             Path(match.path),
             match.metadata,
             title_id=match.metadata.title_id if match.metadata else None,
         )
-    except AuroraSyncError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except FTPError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    # Ремонт DLC/TU: доустанавливаем в правильное место (по TitleID из
-    # заголовков) и чистим старые копии, которые раньше заливались
-    # внутрь папки игры, где консоль их не видит. Удаляются только сами
-    # файлы (и опустевшие папки): рядом может лежать сама игра.
-    library_dir = Path(match.path)
-    payloads = find_content_payloads(library_dir)
-    installed = await _install_payloads(settings, payloads, match.name)
-    if installed:
-        ftp = _ftp(settings)
-        game_root = posixpath.join(settings.console_games_path, name)
-        for payload in installed:
-            rel = payload.path.relative_to(library_dir)
-            misplaced = posixpath.join(game_root, *rel.parts)
-            try:
-                await ftp.delete_file(misplaced)
-                logger.info("Удалена неправильно лежащая копия: %s", misplaced)
-            except FTPError:
-                continue  # на консоли такой копии нет — и не надо
-            parent = posixpath.dirname(misplaced)
-            while parent != game_root and parent.startswith(game_root):
+        library_dir = Path(match.path)
+        payloads = find_content_payloads(library_dir)
+        if payloads:
+            tasks.update(task_id, TaskStatus.UPLOADING, 30,
+                         tr("task_dlc_installing", count=len(payloads)))
+        installed = await _install_payloads(
+            settings, payloads, match.name,
+            task_id=task_id, progress_base=30, progress_span=70,
+        )
+        # Чистим старые копии, которые раньше заливались внутрь папки игры,
+        # где консоль их не видит. Удаляются только сами файлы (и опустевшие
+        # папки): рядом может лежать сама игра.
+        if installed:
+            ftp = _ftp(settings)
+            game_root = posixpath.join(settings.console_games_path, name)
+            for payload in installed:
+                rel = payload.path.relative_to(library_dir)
+                misplaced = posixpath.join(game_root, *rel.parts)
                 try:
-                    await ftp.remove_dir(parent)
+                    await ftp.delete_file(misplaced)
+                    logger.info(
+                        "Удалена неправильно лежащая копия: %s", misplaced
+                    )
                 except FTPError:
-                    break  # папка не пуста — значит, нужна
-                parent = posixpath.dirname(parent)
-    return {"status": "ok", "dlc": len(installed), **result}
+                    continue  # на консоли такой копии нет — и не надо
+                parent = posixpath.dirname(misplaced)
+                while parent != game_root and parent.startswith(game_root):
+                    try:
+                        await ftp.remove_dir(parent)
+                    except FTPError:
+                        break  # папка не пуста — значит, нужна
+                    parent = posixpath.dirname(parent)
+
+        done_message = (
+            tr("task_done_dlc", count=len(installed))
+            if installed
+            else tr("task_done")
+        )
+        tasks.update(
+            task_id, TaskStatus.DONE, 100, done_message,
+            result={
+                "dlc": len(installed),
+                "import_required": result.get("import_required", False),
+            },
+        )
+    except (AuroraSyncError, FTPError) as exc:
+        logger.error("Синхронизация %r не удалась: %s", name, exc)
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc),
+                     message=tr("task_error"))
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Неожиданная ошибка при синхронизации %r", name)
+        tasks.update(task_id, TaskStatus.ERROR, error=str(exc),
+                     message=tr("task_error"))
 
 
 # --------------------------------------------------------------------- #
