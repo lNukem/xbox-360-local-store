@@ -46,6 +46,12 @@ _STFS_NAME_OFFSET = 0x411
 _STFS_NAME_SIZE = 0x80
 _STFS_HEADER_END = _STFS_NAME_OFFSET + _STFS_NAME_SIZE
 
+# Папка TitleID в корне Content/0000000000000000 — место DLC/TU (и XBLA).
+# Если внутри только доп. контент, это не игра, а склад допов к ней —
+# в списке игр такая папка дублирует саму игру (имя в STFS то же).
+_HEX8_NAME_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
+_DLC_ONLY_SUBDIRS = frozenset({"00000002", "000B0000", "FFFFFFFF"})
+
 
 class _AbortTransfer(Exception):
     """Служебное исключение для досрочного обрыва RETR после чтения заголовка."""
@@ -428,6 +434,24 @@ class FTPService:
             games.sort(key=lambda g: g[0].lower())
             return games
 
+    def _is_dlc_only_folder(self, ftp: ftplib.FTP, path: str) -> bool:
+        """Папка TitleID только с доп. контентом (00000002/000B0000/FFFFFFFF).
+
+        Такие папки создаёт установка DLC — показывать их в списке игр
+        нельзя: заголовок DLC содержит имя игры, и она задваивается.
+        Одиночная XBLA-игра (<TitleID>/00000002) тоже попадёт под фильтр —
+        сознательная цена за отсутствие дублей.
+        """
+        try:
+            entries = self._list_dir(ftp, path)
+        except FTPError:
+            return False
+        sub_dirs = {
+            name.upper() for name, is_dir, _size in entries
+            if is_dir and _HEX8_NAME_RE.match(name)
+        }
+        return bool(sub_dirs) and sub_dirs <= _DLC_ONLY_SUBDIRS
+
     def _list_games_worker(
         self, remote_path: str, names: list[str]
     ) -> list[tuple[str, str, int]]:
@@ -437,6 +461,8 @@ class FTPService:
         try:
             for name in names:
                 full = posixpath.join(remote_path, name)
+                if _HEX8_NAME_RE.match(name) and self._is_dlc_only_folder(ftp, full):
+                    continue  # склад DLC/TU, а не игра
                 try:
                     display_name, size = self._scan_game(ftp, full)
                 except Exception:  # noqa: BLE001 — соединение могло оборваться
