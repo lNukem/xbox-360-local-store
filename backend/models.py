@@ -74,11 +74,12 @@ class TaskInfo(BaseModel):
     id: str
     game_id: str | None = None
     game_name: str
-    kind: str  # install | delete
+    kind: str  # install | delete | download | sync
     status: TaskStatus = TaskStatus.QUEUED
     progress: int = 0  # 0..100
     message: str = ""
     error: str | None = None
+    result: dict | None = None  # доп. данные по завершении (напр. число DLC)
 
 
 class Settings(BaseModel):

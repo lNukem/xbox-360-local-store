@@ -31,11 +31,17 @@ mimetypes.add_type("image/webp", ".webp")  # в образе нет webp в mime
 app = FastAPI(
     title="Xbox 360 Local Store",
     description="Управление играми Xbox 360 (RGH/JTAG): сканирование, установка и удаление по FTP",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 app.include_router(games.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
+
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz() -> dict:
+    """Простой health-проб для k8s (liveness/readiness)."""
+    return {"status": "ok"}
 
 
 @app.exception_handler(Exception)

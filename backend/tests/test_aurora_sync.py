@@ -132,8 +132,41 @@ def test_find_title_id(tmp_path):
 def test_find_title_id_nested_content_layout(tmp_path):
     """Консольная структура Content/0000000000000000/<TitleID> тоже находится."""
     nested = tmp_path / "Content" / "0000000000000000" / "4e4d07fc"
-    nested.mkdir(parents=True)
+    (nested / "00007000").mkdir(parents=True)
     assert find_title_id(tmp_path) == "4E4D07FC"
+
+
+def test_find_title_id_content_folders_are_not_title_id(tmp_path):
+    """Игра «папкой» без папки TitleID: 00007000 и т.п. — не TitleID."""
+    for content_dir in ("00000002", "00007000", "000B0000"):
+        (tmp_path / content_dir / "data").mkdir(parents=True)
+    assert find_title_id(tmp_path) is None
+
+
+def test_find_title_id_from_stfs_header(tmp_path):
+    """Игра «папкой»: TitleID читается из заголовка GOD-контейнера."""
+    header = bytearray(0x364)
+    header[0:4] = b"CON "
+    header[0x360:0x364] = (0x5454085D).to_bytes(4, "big")
+    god_dir = tmp_path / "00007000"
+    god_dir.mkdir()
+    (god_dir / "AC8512158A33FFBRUS1C").write_bytes(bytes(header))
+    (god_dir / "junk.txt").write_bytes(b"junk")  # не контейнер — игнор
+    assert find_title_id(tmp_path) == "5454085D"
+
+
+def test_find_title_id_from_xex(tmp_path):
+    """Распакованная XEX-игра: TitleID из execution info в default.xex."""
+    import struct
+    header = bytearray(0x200)
+    header[0:4] = b"XEX2"
+    header[0x40:0x44] = b"\x00\x04\x00\x06"      # id записи execution info
+    header[0x44:0x48] = (0x80).to_bytes(4, "big")  # смещение записи
+    header[0x80:0x90] = struct.pack(
+        ">IIII", 0x24367742, 0, 0, 0x545107D1
+    )
+    (tmp_path / "default.xex").write_bytes(bytes(header))
+    assert find_title_id(tmp_path) == "545107D1"
 
 
 def test_load_local_metadata_title_id(tmp_path):

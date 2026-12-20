@@ -274,6 +274,37 @@ async def test_aurora_style_listing_with_god_names(monkeypatch):
     ]
 
 
+async def test_listing_hides_dlc_only_title_folders(monkeypatch):
+    """Папка TitleID только с DLC/TU (создана установкой допов) — не игра."""
+    service = make_service()
+    prepared = AuroraFTP()
+    prepared.fs = {
+        "Hdd1": {
+            "Content": {
+                "0000000000000000": {
+                    "BioShock Infinite": {"00007000": {"GAME": 40000}},
+                    "5454085D": {"00000002": {"DLC1": 5000}},  # склад DLC
+                    "41560815": {"00000002": {"D1": 1}, "000B0000": {"TU": 2}},
+                    "4D530805": {"00007000": {"64314BE3": 45056}},  # игра в hex-папке
+                }
+            }
+        }
+    }
+    prepared.god_data[
+        "/Hdd1/Content/0000000000000000/BioShock Infinite/00007000/GAME"
+    ] = make_god_header("BioShock Infinite")
+    prepared.god_data[
+        "/Hdd1/Content/0000000000000000/4D530805/00007000/64314BE3"
+    ] = make_god_header("Alan Wake")
+    monkeypatch.setattr(service, "_connect", lambda: prepared)
+
+    games = await service.list_games("/Hdd1/Content/0000000000000000")
+    assert sorted(games) == [
+        ("Alan Wake", "4D530805", 45056),
+        ("BioShock Infinite", "BioShock Infinite", 40000),
+    ]
+
+
 async def test_aurora_style_delete(monkeypatch):
     """Aurora: рекурсивное удаление через CWD-навигацию."""
     service = make_service()

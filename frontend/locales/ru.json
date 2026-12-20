@@ -75,6 +75,7 @@
   "sync_assets": "Отправить арты в Aurora",
   "sync_assets_running": "Синхронизация…",
   "sync_assets_done": "Арты и метаданные отправлены в Aurora",
+  "sync_assets_dlc": "Установлено DLC: {count}",
   "sync_assets_failed": "Синхронизация с Aurora не удалась: {e}",
   "sync_assets_import_hint": "Метаданные (название, описание) подготовлены. В Aurora: Start → Настройки → Assets → Import",
   "boxart_preview": "Предпросмотр боксарта",

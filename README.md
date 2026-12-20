@@ -96,6 +96,29 @@ services:
     # ...same ports/environment/volumes as docker-compose.yml
 ```
 
+### Kubernetes
+
+Ready-to-use manifests live in `k8s/` (Kustomize):
+
+```bash
+# 1. Edit k8s/pv-games.yaml (NFS server and library path),
+#    k8s/deployment.yaml (CONSOLE_HOST) and k8s/ingress.yaml (host).
+# 2. Create the secret with real values locally (do not commit it):
+kubectl apply -f k8s/secret.yaml
+# 3. Deploy:
+kubectl apply -k k8s/
+```
+
+What's inside: `Deployment` (1 replica, `Recreate`, probes on `/healthz`),
+`Service` + `Ingress`, NFS `PersistentVolume` for the game library, a small
+PVC for settings, `emptyDir` for conversion temp files. FTP password and
+TheGamesDB key go via `Secret`. The app is single-replica by design
+(in-memory task registry, per-console FTP limits).
+
+> The Docker socket based Nextcloud re-scan (used when downloading games
+> from the console) is unavailable in k8s and silently skipped —
+> Nextcloud will index the folder on its own schedule.
+
 ### Environment variables
 
 | Variable | Default | Description |

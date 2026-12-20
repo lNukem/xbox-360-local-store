@@ -46,6 +46,12 @@ _STFS_NAME_OFFSET = 0x411
 _STFS_NAME_SIZE = 0x80
 _STFS_HEADER_END = _STFS_NAME_OFFSET + _STFS_NAME_SIZE
 
+# Папка TitleID в корне Content/0000000000000000 — место DLC/TU (и XBLA).
+# Если внутри только доп. контент, это не игра, а склад допов к ней —
+# в списке игр такая папка дублирует саму игру (имя в STFS то же).
+_HEX8_NAME_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
+_DLC_ONLY_SUBDIRS = frozenset({"00000002", "000B0000", "FFFFFFFF"})
+
 
 class _AbortTransfer(Exception):
     """Служебное исключение для досрочного обрыва RETR после чтения заголовка."""
@@ -173,14 +179,29 @@ class FTPService:
     # Операции (синхронно)
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _collect_local_files(
+        local_path: Path, exclude: set[Path] | None = None
+    ) -> list[Path]:
+        """Файлы папки для загрузки; exclude — относительные пути файлов,
+        которые пропускаются (DLC уезжают в своё место по TitleID, а папка
+        может содержать и саму игру — исключать целиком её нельзя)."""
+        files = [f for f in local_path.rglob("*") if f.is_file()]
+        if exclude:
+            files = [
+                f for f in files if f.relative_to(local_path) not in exclude
+            ]
+        return files
+
     def _upload_folder_sync(
         self,
         local_path: Path,
         remote_path: str,
         progress_cb: ProgressCallback | None,
+        exclude: set[Path] | None = None,
     ) -> None:
         # Заранее считаем общий размер для прогресса
-        files = [f for f in local_path.rglob("*") if f.is_file()]
+        files = self._collect_local_files(local_path, exclude)
         total = sum(f.stat().st_size for f in files)
         sent = 0
 
@@ -274,6 +295,29 @@ class FTPService:
             else:
                 self._remove_with_retry(ftp, full, is_dir=False)
         self._remove_with_retry(ftp, path, is_dir=True)
+
+    def _delete_file_sync(self, remote_path: str) -> None:
+        with _OPERATION_LOCK:
+            ftp = self._connect()
+            try:
+                self._remove_with_retry(ftp, remote_path, is_dir=False)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+
+    def _remove_dir_sync(self, remote_path: str) -> None:
+        """RMD пустой папки; на непустой консоль ответит ошибкой."""
+        with _OPERATION_LOCK:
+            ftp = self._connect()
+            try:
+                self._remove_with_retry(ftp, remote_path, is_dir=True)
+            finally:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
 
     @staticmethod
     def _remove_with_retry(ftp: ftplib.FTP, path: str, is_dir: bool) -> None:
@@ -390,6 +434,24 @@ class FTPService:
             games.sort(key=lambda g: g[0].lower())
             return games
 
+    def _is_dlc_only_folder(self, ftp: ftplib.FTP, path: str) -> bool:
+        """Папка TitleID только с доп. контентом (00000002/000B0000/FFFFFFFF).
+
+        Такие папки создаёт установка DLC — показывать их в списке игр
+        нельзя: заголовок DLC содержит имя игры, и она задваивается.
+        Одиночная XBLA-игра (<TitleID>/00000002) тоже попадёт под фильтр —
+        сознательная цена за отсутствие дублей.
+        """
+        try:
+            entries = self._list_dir(ftp, path)
+        except FTPError:
+            return False
+        sub_dirs = {
+            name.upper() for name, is_dir, _size in entries
+            if is_dir and _HEX8_NAME_RE.match(name)
+        }
+        return bool(sub_dirs) and sub_dirs <= _DLC_ONLY_SUBDIRS
+
     def _list_games_worker(
         self, remote_path: str, names: list[str]
     ) -> list[tuple[str, str, int]]:
@@ -399,6 +461,8 @@ class FTPService:
         try:
             for name in names:
                 full = posixpath.join(remote_path, name)
+                if _HEX8_NAME_RE.match(name) and self._is_dlc_only_folder(ftp, full):
+                    continue  # склад DLC/TU, а не игра
                 try:
                     display_name, size = self._scan_game(ftp, full)
                 except Exception:  # noqa: BLE001 — соединение могло оборваться
@@ -437,7 +501,12 @@ class FTPService:
                 except Exception:  # noqa: BLE001
                     ftp.close()
 
-    def _upload_file_sync(self, local_path: Path, remote_path: str) -> None:
+    def _upload_file_sync(
+        self,
+        local_path: Path,
+        remote_path: str,
+        progress_cb: Callable[[int], None] | None = None,
+    ) -> None:
         remote_path = self._normalize(remote_path)
         remote_dir = posixpath.dirname(remote_path)
         with _OPERATION_LOCK:
@@ -445,8 +514,17 @@ class FTPService:
             try:
                 self._mkdirs(ftp, remote_dir)
                 ftp.cwd("/" + remote_dir.strip("/"))
+                sent = 0
                 with open(local_path, "rb") as fh:
-                    ftp.storbinary(f"STOR {posixpath.basename(remote_path)}", fh)
+                    def _on_block(block: bytes, sent_ref=[sent]) -> None:
+                        sent_ref[0] += len(block)
+                        if progress_cb:
+                            progress_cb(sent_ref[0])
+
+                    ftp.storbinary(
+                        f"STOR {posixpath.basename(remote_path)}", fh,
+                        callback=_on_block,
+                    )
             finally:
                 try:
                     ftp.quit()
@@ -474,15 +552,19 @@ class FTPService:
         local_path: str | Path,
         remote_path: str,
         progress_cb: ProgressCallback | None = None,
+        exclude: set[Path] | None = None,
     ) -> None:
-        """Рекурсивно загружает локальную папку на консоль."""
+        """Рекурсивно загружает локальную папку на консоль.
+
+        exclude — пути файлов (относительно local_path), которые не заливаются.
+        """
         local = Path(local_path)
         if not local.is_dir():
             raise FTPError(tr("local_folder_not_found", path=local))
         remote_path = self._normalize(remote_path)
         logger.info("Загрузка %s -> %s", local, remote_path)
         await asyncio.to_thread(
-            self._upload_folder_sync, local, remote_path, progress_cb
+            self._upload_folder_sync, local, remote_path, progress_cb, exclude
         )
 
     async def download_folder(
@@ -505,6 +587,16 @@ class FTPService:
         logger.info("Удаление с консоли: %s", remote_path)
         await asyncio.to_thread(self._delete_folder_sync, remote_path)
 
+    async def delete_file(self, remote_path: str) -> None:
+        """Удаляет один файл на консоли."""
+        remote_path = self._normalize(remote_path)
+        await asyncio.to_thread(self._delete_file_sync, remote_path)
+
+    async def remove_dir(self, remote_path: str) -> None:
+        """Удаляет пустую папку на консоли (RMD)."""
+        remote_path = self._normalize(remote_path)
+        await asyncio.to_thread(self._remove_dir_sync, remote_path)
+
     async def list_games(self, remote_path: str) -> list[tuple[str, str, int]]:
         """Список установленных игр: [(отображаемое имя, имя папки, размер)]."""
         return await asyncio.to_thread(
@@ -517,10 +609,18 @@ class FTPService:
             self._download_file_sync, remote_path, Path(local_path)
         )
 
-    async def upload_file(self, local_path: str | Path, remote_path: str) -> None:
-        """Загружает один файл на консоль (каталоги создаются)."""
+    async def upload_file(
+        self,
+        local_path: str | Path,
+        remote_path: str,
+        progress_cb: Callable[[int], None] | None = None,
+    ) -> None:
+        """Загружает один файл на консоль (каталоги создаются).
+
+        progress_cb — колбэк с числом отправленных байт этого файла.
+        """
         await asyncio.to_thread(
-            self._upload_file_sync, Path(local_path), remote_path
+            self._upload_file_sync, Path(local_path), remote_path, progress_cb
         )
 
     async def list_dir(self, remote_path: str) -> list[tuple[str, bool, int]]:

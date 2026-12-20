@@ -32,6 +32,7 @@ const state = {
   consoleGames: [],
   installTasks: {}, // game_id -> task
   downloadTasks: {}, // папка на консоли -> task
+  syncTasks: {}, // папка на консоли -> task (синхронизация артов и DLC)
   detailGameId: null, // открытая страница игры из библиотеки
   detailConsolePath: null, // открытая страница игры с консоли
   lightbox: null, // { urls: string[], index: number }
@@ -537,6 +538,8 @@ async function openConsoleDetail(path) {
 
   const task = state.downloadTasks[d.path];
   if (task) renderDownloadProgress(d.path, task);
+  const syncTask = state.syncTasks[d.path];
+  if (syncTask) renderSyncProgress(d.path, syncTask);
 }
 
 function closeGameDetail() {
@@ -769,18 +772,29 @@ function renderDownloadProgress(path, task) {
 // ---------------------------------------------------------------------
 
 async function syncAssets(path, btn) {
-  btn.disabled = true;
-  btn.textContent = t("sync_assets_running");
   try {
-    const result = await api(`/console/games/${encodeURIComponent(path)}/sync-assets`, { method: "POST" });
-    showToast(t("sync_assets_done"), "success", 8000);
-    if (result.import_required) showToast(t("sync_assets_import_hint"), "info", 12000);
+    const task = await api(`/console/games/${encodeURIComponent(path)}/sync-assets`, { method: "POST" });
+    state.syncTasks[path] = task;
+    renderSyncProgress(path, task);
   } catch (err) {
     showToast(t("sync_assets_failed", { e: err.message }), "error", 10000);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = t("sync_assets");
   }
+}
+
+function setSyncBusy(path, busy) {
+  const detailOpen = state.detailConsolePath === path;
+  document.querySelectorAll("#detail-sync-assets").forEach((btn) => {
+    if (!detailOpen) return;
+    btn.disabled = busy;
+    btn.textContent = busy ? t("sync_assets_running") : t("sync_assets");
+  });
+}
+
+function renderSyncProgress(path, task) {
+  setSyncBusy(path, !["done", "error"].includes(task.status));
+  document.querySelectorAll(`.task-area[data-console-path="${path}"]`).forEach((area) => {
+    renderProgress(area, task);
+  });
 }
 
 async function deleteGame(path, name) {
@@ -858,6 +872,25 @@ async function pollTasks() {
         loadConsoleDisk();
       } else if (fresh.status === "error") {
         showToast(t("toast_task_error", { name: fresh.game_name, err: fresh.error || t("error_unknown") }), "error", 8000);
+      }
+    } catch (_) { /* задача могла быть удалена */ }
+  }
+
+  const activeSyncs = Object.entries(state.syncTasks).filter(
+    ([, task]) => !["done", "error"].includes(task.status)
+  );
+  for (const [path, task] of activeSyncs) {
+    try {
+      const fresh = await api(`/tasks/${task.id}`);
+      state.syncTasks[path] = fresh;
+      renderSyncProgress(path, fresh);
+      if (fresh.status === "done") {
+        showToast(t("sync_assets_done"), "success", 8000);
+        const res = fresh.result || {};
+        if (res.dlc) showToast(t("sync_assets_dlc", { count: res.dlc }), "success", 8000);
+        if (res.import_required) showToast(t("sync_assets_import_hint"), "info", 12000);
+      } else if (fresh.status === "error") {
+        showToast(t("sync_assets_failed", { e: fresh.error || t("error_unknown") }), "error", 10000);
       }
     } catch (_) { /* задача могла быть удалена */ }
   }

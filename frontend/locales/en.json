@@ -75,6 +75,7 @@
   "sync_assets": "Push artwork to Aurora",
   "sync_assets_running": "Syncing…",
   "sync_assets_done": "Artwork and metadata pushed to Aurora",
+  "sync_assets_dlc": "DLC installed: {count}",
   "sync_assets_failed": "Aurora sync failed: {e}",
   "sync_assets_import_hint": "Metadata (title, description) is ready. In Aurora: Start → Settings → Assets → Import",
   "boxart_preview": "Box art preview",

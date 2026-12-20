@@ -1,0 +1,13 @@
+# Настройки приложения (config.json, пользовательские лого/фон).
+# Маленький том; storageClass по умолчанию вашего кластера (поменяйте при need).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: config
+  namespace: xbox-360-local-store
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

@@ -18,6 +18,8 @@
   "task_aurora_sync": "Синхронізація з Aurora",
   "task_aurora_wait": "Очікування сканування Aurora (перескануйте в Aurora)",
   "task_done": "Готово",
+  "task_dlc_installing": "Встановлення DLC ({count})",
+  "task_done_dlc": "Готово (+{count} DLC)",
   "task_error": "Помилка",
   "task_deleting": "Видалення з консолі",
   "task_deleted": "Видалено",

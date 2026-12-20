@@ -1,0 +1,28 @@
+# Библиотека игр на NFS-шаре (например, NAS). Поменяйте server и path под себя.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: xbox-360-local-store-games
+spec:
+  capacity:
+    storage: 200Gi  # декларативно; NFS не режет по квоте
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  nfs:
+    server: 192.168.10.11   # <-- адрес вашего NFS-сервера (NAS)
+    path: /storage/games/xbox360  # <-- путь к библиотеке игр на шаре
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: games
+  namespace: xbox-360-local-store
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ""
+  volumeName: xbox-360-local-store-games
+  resources:
+    requests:
+      storage: 200Gi

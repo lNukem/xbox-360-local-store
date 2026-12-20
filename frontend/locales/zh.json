@@ -75,6 +75,7 @@
   "sync_assets": "发送封面到 Aurora",
   "sync_assets_running": "同步中…",
   "sync_assets_done": "封面和元数据已发送到 Aurora",
+  "sync_assets_dlc": "已安装 DLC：{count}",
   "sync_assets_failed": "与 Aurora 同步失败：{e}",
   "sync_assets_import_hint": "元数据（名称、简介）已准备好。请在 Aurora 中：Start → 设置 → Assets → Import",
   "boxart_preview": "盒装封面预览",

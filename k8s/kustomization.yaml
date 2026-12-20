@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - pv-games.yaml
+  - pvc-config.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  # secret.yaml намеренно не включён: создайте его локально с реальным
+  # паролем (kubectl apply -f k8s/secret.yaml) — его не должно быть в git.

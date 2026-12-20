@@ -18,6 +18,8 @@
   "task_aurora_sync": "Syncing with Aurora",
   "task_aurora_wait": "Waiting for Aurora scan (rescan in Aurora)",
   "task_done": "Done",
+  "task_dlc_installing": "Installing DLC ({count})",
+  "task_done_dlc": "Done (+{count} DLC)",
   "task_error": "Error",
   "task_deleting": "Deleting from the console",
   "task_deleted": "Deleted",

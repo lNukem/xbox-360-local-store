@@ -36,6 +36,7 @@ class TaskService:
         progress: int | None = None,
         message: str | None = None,
         error: str | None = None,
+        result: dict | None = None,
     ) -> TaskInfo | None:
         with self._lock:
             task = self._tasks.get(task_id)
@@ -49,6 +50,8 @@ class TaskService:
                 task.message = message
             if error is not None:
                 task.error = error
+            if result is not None:
+                task.result = result
             return task
 
     def get(self, task_id: str) -> TaskInfo | None:

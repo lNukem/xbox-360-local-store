@@ -23,11 +23,13 @@ import logging
 import posixpath
 import re
 import sqlite3
+import struct
 import tempfile
 from pathlib import Path
 
 from ..models import GameMetadata
 from . import aurora_asset
+from .dlc_service import read_stfs_header
 from .ftp_service import FTPService
 from .i18n import tr
 from .metadata_service import (
@@ -50,6 +52,15 @@ SCREENSHOT_SIZE = (1280, 720)
 MAX_SCREENSHOTS = 20  # в .asset всего 20 слотов под скриншоты
 
 _TITLE_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}$")
+
+# Папки с типами доп. контента: DLC, Title Update и плейсхолдер сцен-релизов
+_DLC_TYPE_FOLDERS = frozenset({"00000002", "000B0000", "FFFFFFFF"})
+
+# XEX2 (распакованная игра): TitleID в execution info опциональных заголовков;
+# раскладка заголовков варьируется, поэтому ищем сигнатуру записи сканированием
+_XEX_MAGIC = b"XEX2"
+_XEX_EXEC_INFO_ID = b"\x00\x04\x00\x06"
+_XEX_HEADER_SCAN = 0x5000
 
 # Жанры, которые понимает импорт Aurora (фиксированный английский список)
 _AURORA_GENRES = (
@@ -87,20 +98,114 @@ class AuroraSyncError(Exception):
         self.code = code
 
 
+def _title_id_from_stfs(path: Path) -> str | None:
+    """TitleID из заголовка STFS-контейнера (файл GOD-игры)."""
+    info = read_stfs_header(path)
+    return info[1] if info else None
+
+
+def _title_id_from_xex(path: Path) -> str | None:
+    """TitleID из заголовка default.xex (запись execution info)."""
+    try:
+        with path.open("rb") as fh:
+            header = fh.read(_XEX_HEADER_SCAN)
+    except OSError:
+        return None
+    if len(header) < 0x24 or header[:4] != _XEX_MAGIC:
+        return None
+    pos = header.find(_XEX_EXEC_INFO_ID)
+    while pos != -1:
+        offset = int.from_bytes(header[pos + 4:pos + 8], "big")
+        if 0 <= offset <= len(header) - 16:
+            media_id, _version, _base, title_id = struct.unpack(
+                ">IIII", header[offset:offset + 16]
+            )
+            if media_id and title_id:
+                return f"{title_id:08X}"
+        pos = header.find(_XEX_EXEC_INFO_ID, pos + 1)
+    return None
+
+
+def _dlc_container_title_id(entry: Path) -> str | None:
+    """TitleID из STFS-заголовков внутри контейнера доп. контента.
+
+    Раздачи кладут DLC-паки в папки с плейсхолдерами (FFED2000/FFFFFFFF),
+    поэтому имени папки доверять нельзя — TitleID читается из файлов.
+    """
+    for file in sorted(entry.rglob("*")):
+        if file.is_file():
+            title_id = _title_id_from_stfs(file)
+            if title_id is not None:
+                return title_id
+    return None
+
+
 def find_title_id(game_dir: Path) -> str | None:
     """TitleID игры — hex-подпапка вида 41560817 внутри папки игры.
 
     Ищется как прямо в папке игры, так и в консольной структуре
     Content/0000000000000000/<TitleID>, если игра лежит так.
+
+    Папка-кандидат должна сама содержать hex-подпапку контента
+    (00007000 и т.п.) — иначе игры «папкой» без папки TitleID
+    (Injustice/00007000/...) ошибочно давали бы TitleID=00000002.
+    Если все подпапки кандидата — типы доп. контента (00000002, 000B0000,
+    FFFFFFFF), это DLC/TU-пак, а не игра: имя папки может быть
+    плейсхолдером, TitleID читается из STFS-заголовков файлов внутри.
+    Запасные варианты: заголовок STFS-контейнера (GOD) или default.xex.
     """
-    candidates = [game_dir, game_dir / "Content" / "0000000000000000"]
+    candidates = [game_dir]
+    try:
+        for entry in game_dir.iterdir():
+            if entry.is_dir() and entry.name.lower() == "content":
+                candidates.append(entry / "0000000000000000")
+    except OSError:
+        pass
     for base in candidates:
         try:
-            for entry in base.iterdir():
-                if entry.is_dir() and _TITLE_ID_RE.match(entry.name):
-                    return entry.name.upper()
+            entries = list(base.iterdir())
         except OSError:
             continue
+        for entry in entries:
+            if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
+                continue
+            try:
+                sub_folders = {
+                    sub.name.upper()
+                    for sub in entry.iterdir()
+                    if sub.is_dir() and _TITLE_ID_RE.match(sub.name)
+                }
+            except OSError:
+                continue
+            if not sub_folders:
+                continue
+            if sub_folders <= _DLC_TYPE_FOLDERS:
+                title_id = _dlc_container_title_id(entry)
+                if title_id is not None:
+                    return title_id
+                continue  # плейсхолдер без читаемых заголовков — пропускаем
+            return entry.name.upper()
+        # Запасной путь: игра «папкой» — читаем заголовок GOD-контейнера
+        for entry in entries:
+            if not (entry.is_dir() and _TITLE_ID_RE.match(entry.name)):
+                continue
+            try:
+                files = sorted(p for p in entry.iterdir() if p.is_file())
+            except OSError:
+                continue
+            for file in files:
+                title_id = _title_id_from_stfs(file)
+                if title_id is not None:
+                    return title_id
+    # Запасной путь: распакованная XEX-игра — TitleID из default.xex в корне
+    try:
+        for entry in sorted(game_dir.iterdir()):
+            if entry.is_file() and entry.suffix.lower() == ".xex":
+                title_id = _title_id_from_xex(entry)
+                if title_id is not None:
+                    return title_id
+    except OSError:
+        pass
     return None
 
 
